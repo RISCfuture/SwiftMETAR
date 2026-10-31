@@ -1,5 +1,5 @@
 {
-  "originHash" : "c7b7d28612654221b883ebe9f1e7ac680830ae9bd6736f904abaf9d311042093",
+  "originHash" : "4feacec05ed88ce7221062d96f573124de4ab59801d5a105879cd980e6aff14c",
   "pins" : [
     {
       "identity" : "buildablemacro",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/objecthub/swift-numberkit.git",
       "state" : {
-        "revision" : "6182110549aa7cf614cb6fff3d6142e65be9b602",
-        "version" : "2.6.1"
+        "revision" : "78520c531bf7ddd664cd1c32e203b363d5724de5",
+        "version" : "3.0.1"
       }
     },
     {
