@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -18,11 +16,13 @@ jobs:
   build:
     name: Generate Documentation
     runs-on: macos-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: SwiftyLab/setup-swift@v1.14.2
         with:
-          swift-version: "6.4"
+          swift-version: "6.4.2"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
@@ -36,6 +36,7 @@ jobs:
           swift package \
            --allow-writing-to-directory ./docs \
            generate-documentation \
+           --warnings-as-errors \
            --target SwiftMETAR --target METARFormatting \
            --output-path ./docs \
            --disable-indexing \
@@ -71,6 +72,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      pages: write
+      id-token: write
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

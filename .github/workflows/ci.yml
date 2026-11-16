@@ -30,6 +30,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  route:
+    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@1.1.0
+    permissions:
+      contents: read
   tests:
     name: Build and Test
     strategy:
@@ -41,12 +45,16 @@ jobs:
           - os: macos-26
             swift: "6.3"
           - os: macos-26
-            swift: "6.4"
+            swift: "6.4.2"
           - os: ubuntu-24.04
             swift: "6.3"
           - os: ubuntu-26.04
             swift: "6.4"
-    runs-on: ${{ matrix.os }}
+    needs: route
+    # setup-swift needs sudo for Swift versions other than Xcode 27.2's 6.4.2, so those legs stay hosted
+    runs-on: >-
+      ${{ (matrix.os == 'macos-26' || matrix.os == 'macos-latest') && matrix.swift == '6.4.2'
+      && fromJSON(needs.route.outputs[matrix.os]) || matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: SwiftyLab/setup-swift@v1.14.2
@@ -66,12 +74,13 @@ jobs:
         run: swift test -v
   documentation:
     name: Build Documentation
+    if: github.event_name != 'push'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: SwiftyLab/setup-swift@v1.14.2
         with:
-          swift-version: "6.4"
+          swift-version: "6.4.2"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
