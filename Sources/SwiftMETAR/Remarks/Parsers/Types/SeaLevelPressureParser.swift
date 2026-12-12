@@ -2,6 +2,10 @@ import Foundation
 import RegexBuilder
 
 final class SeaLevelPressureParser: RemarkParser, @unchecked Sendable {
+  private static let highPressureThreshold: UInt = 500
+  private static let highPressureHundreds: UInt = 10_000
+  private static let lowPressureHundreds: UInt = 9_000
+
   var urgency = Remark.Urgency.routine
 
   private let pressureRef = Reference<UInt?>()
@@ -27,11 +31,16 @@ final class SeaLevelPressureParser: RemarkParser, @unchecked Sendable {
     }
   )
 
+  /// Restores the leading digit `SLPppp` omits: 10 when `ppp` is below 500, 9 otherwise.
+  private static func tenthsOfHectopascals(coded: UInt) -> UInt {
+    coded + (coded < highPressureThreshold ? highPressureHundreds : lowPressureHundreds)
+  }
+
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
     guard let result = try rx.firstMatch(in: remarks) else { return nil }
 
     if let pressure = result[pressureRef] {
-      let value = Float(pressure) / 10.0 + 900
+      let value = Float(Self.tenthsOfHectopascals(coded: pressure)) / 10
       remarks.removeSubrange(result.range)
       return .seaLevelPressure(value)
     }

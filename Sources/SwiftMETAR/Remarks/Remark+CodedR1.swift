@@ -4,7 +4,7 @@ extension Remark {
 
   static func coded(seaLevelPressure pressure: Float?) -> String {
     guard let pressure else { return "SLPNO" }
-    let digits = Int(((pressure - 900) * 10).rounded())
+    let digits = Int((pressure * 10).rounded()) % 1000
     return "SLP\(unsafe String(format: "%03d", digits))"
   }
 
