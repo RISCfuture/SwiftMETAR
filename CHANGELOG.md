@@ -4,16 +4,31 @@
 
 ### Added
 
+- ICAO trend forecasts are parsed into `METAR.trends`: `NOSIG`, `BECMG` and
+  `TEMPO` groups with `FM`/`TL`/`AT` times, wind, visibility, weather,
+  conditions (including `CAVOK`) and colour state (#16).
+- ICAO supplementary information after the QNH is parsed into
+  `METAR.recentWeather` (`RERA`), `METAR.runwayWindshear` (`WS R21`,
+  `WS ALL RWY`), `METAR.seaSurface` (`W15/S2`, `W12/H75`), `METAR.runwayStates`
+  (`R22/690323`, `R24L/CLRD62`, `R/SNOCLO`) and `METAR.colorState` (NATO colour
+  states such as `BLU` or `BLACKWHT`).
 - `METAR.isCorrected` reports whether a METAR or SPECI is a correction (`COR`),
   independent of `AUTO`. `COR` is accepted after the report type
   (`METAR COR EGLL …`) and after the time, alone or with `AUTO` in either order
   (#15).
 - `RunwayVisibility.tendency` holds the past tendency (`U`, `D`, `N`) at the end
   of an ICAO runway visual range group (`R12/1100U`).
+- `METARFormatting` format styles for `METAR.Trend`, `METAR.RunwayWindshear`,
+  `METAR.SeaSurface`, `METAR.RunwayState` and `METAR.ColorState`, and
+  `decode-metar` prints the new fields.
 
 ### Changed
 
-- `METAR.codedString` writes `COR` before `AUTO` after the timestamp.
+- A `NOSIG` in the body of a METAR (before `RMK`) is a trend, never a remark, in
+  both strict and lenient modes. `Remark.nosig` is still produced for `NOSIG`
+  written after `RMK`.
+- `METAR.codedString` writes `COR` before `AUTO` after the timestamp, and the new
+  supplementary and trend groups between the altimeter and `RMK`.
 - `RunwayVisibility.codedString` writes metric values in the ICAO form: four
   zero-padded digits with no unit (`R17L/0800`, was `R17L/800M`). Values in feet
   keep the `FT` suffix.
@@ -27,6 +42,9 @@
 
 - METARs with both `COR` and `AUTO` no longer fail to parse (#15), and the AUTO
   flag is no longer lost on corrected reports from aviationweather.gov XML.
+- ICAO METARs with a trend forecast or supplementary groups after the altimeter
+  no longer fail with `badFormat` in strict mode (#16), and lenient parsing no
+  longer misreads `TEMPO`/`BECMG` contents as remarks.
 - ICAO runway visual range groups without a unit (`R26/0800`, `R14L/P2000`,
   `R10/M0050`) parse as metres instead of rejecting the whole METAR.
 - Unobserved-data slash groups from automated stations no longer fail the

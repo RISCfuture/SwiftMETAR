@@ -31,6 +31,9 @@ extension METAR: CodedRepresentable {
       tokens.append(Self.coded(temperature: temperature, dewpoint: dewpoint))
     }
     if let altimeter { tokens.append(altimeter.codedString) }
+    tokens.append(contentsOf: codedSupplementaryInformation)
+    if let colorState { tokens.append(colorState.codedString) }
+    tokens.append(contentsOf: trends.map(\.codedString))
 
     if let remarksString, !remarksString.isEmpty {
       tokens.append("RMK")
@@ -38,6 +41,13 @@ extension METAR: CodedRepresentable {
     }
 
     return tokens.joined(separator: " ")
+  }
+
+  private var codedSupplementaryInformation: [String] {
+    recentWeather.map { "RE\($0.codedString)" }
+      + runwayWindshear.map(\.codedString)
+      + (seaSurface.map { [$0.codedString] } ?? [])
+      + runwayStates.map(\.codedString)
   }
 
   /**

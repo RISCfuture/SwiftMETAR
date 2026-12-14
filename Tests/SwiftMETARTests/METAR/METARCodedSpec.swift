@@ -16,7 +16,15 @@ struct METARCodedTests {
         + "RMK AO2 TSB25",
       "SPECI KLAX 121947Z 25008KT 10SM BKN015 OVC025 M02/M05 Q1013",
       "METAR KJFK 121951Z VRB03KT CAVOK 22/13 A3001",
-      "METAR EGLL 132320Z COR AUTO 20006KT 9999 NCD 08/06 Q1021"
+      "METAR EGLL 132320Z COR AUTO 20006KT 9999 NCD 08/06 Q1021 NOSIG",
+      "METAR LFBM 132330Z AUTO 21002KT 0800 R27/1000U FG FEW004 08/08 Q1029 TEMPO 0500 FG BECMG BKN003",
+      "METAR LFBP 132330Z AUTO 17004KT 9999 BKN035 10/10 Q1029 TEMPO 4500 -SHRA BKN008 SCT020TCU",
+      "METAR LTCB 132250Z 21001KT 4500 -SHRA BR BKN009 06/06 Q1022 BECMG TL2400 9999 NSW",
+      "METAR LFMI 132330Z AUTO 28012KT CAVOK 09/06 Q1023 BECMG AT0100 33020G30KT CAVOK",
+      "METAR LFBU 132330Z AUTO VRB02KT 3300 -RA BR SCT002 11/10 Q1027 RERA REFZRA NOSIG",
+      "METAR LECO 132300Z 16006KT 0200 FG NSC 06/06 Q1029 WS R21 WS ALL RWY NOSIG",
+      "SPECI USDD 132332Z 31010MPS 7000 -SHSN SCT009CB M09/M12 Q1021 W12/H75 R22/690323 "
+        + "R24L/CLRD62 R/SNOCLO BLACKYLO1 TEMPO FM0000 TL0100 0800 FG YLO2"
     ]
   )
   func `coded string reparses to same values`(_ string: String) async throws {
@@ -36,6 +44,12 @@ struct METARCodedTests {
     #expect(reparsed.temperature == original.temperature)
     #expect(reparsed.dewpoint == original.dewpoint)
     #expect(reparsed.altimeter == original.altimeter)
+    #expect(reparsed.recentWeather == original.recentWeather)
+    #expect(reparsed.runwayWindshear == original.runwayWindshear)
+    #expect(reparsed.seaSurface == original.seaSurface)
+    #expect(reparsed.runwayStates == original.runwayStates)
+    #expect(reparsed.colorState == original.colorState)
+    #expect(reparsed.trends == original.trends)
   }
 
   @Test

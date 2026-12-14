@@ -24,6 +24,11 @@ for general information on how to use Swift's internationalization features.
 - ``METARFormatting/SwiftMETAR/Windshear/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Icing/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Turbulence/FormatStyle``
+- ``METARFormatting/SwiftMETAR/METAR/RunwayWindshear/FormatStyle``
+- ``METARFormatting/SwiftMETAR/METAR/SeaSurface/FormatStyle``
+- ``METARFormatting/SwiftMETAR/METAR/RunwayState/FormatStyle``
+- ``METARFormatting/SwiftMETAR/METAR/ColorState/FormatStyle``
+- ``METARFormatting/SwiftMETAR/METAR/Trend/FormatStyle``
 
 ### Associated Weather Formatters
 
@@ -38,6 +43,7 @@ for general information on how to use Swift's internationalization features.
 - ``METARFormatting/SwiftMETAR/Turbulence/Frequency/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Turbulence/Intensity/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Turbulence/Location/FormatStyle``
+- ``METARFormatting/SwiftMETAR/METAR/SeaSurface/StateOfSea/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Weather/Intensity/FormatStyle``
 
 ### Remark Formatters

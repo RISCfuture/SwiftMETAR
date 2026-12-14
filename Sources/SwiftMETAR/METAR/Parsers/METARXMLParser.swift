@@ -76,6 +76,12 @@ actor METARXMLParser {
       temperature: temperature,
       dewpoint: dewpoint,
       altimeter: altimeter,
+      recentWeather: [],
+      runwayWindshear: [],
+      seaSurface: nil,
+      runwayStates: [],
+      colorState: nil,
+      trends: [],
       remarks: [],
       remarksString: nil
     )

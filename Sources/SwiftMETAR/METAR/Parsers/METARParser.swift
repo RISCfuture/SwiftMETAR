@@ -10,6 +10,8 @@ actor METARParser {
   nonisolated private static let temperatureParser = warmed(METARTemperatureParser())
   nonisolated private static let altimeterParser = warmed(AltimeterParser())
   nonisolated private static let dateParser = warmed(DayHourMinuteParser())
+  nonisolated private static let supplementaryParser = warmed(SupplementaryInformationParser())
+  nonisolated private static let trendParser = warmed(TrendParser())
 
   private init() {}
 
@@ -73,6 +75,9 @@ actor METARParser {
     }
     let tempDewpoint = try orMissing(&parts, defaultValue: (nil, nil), temperatureParser.parse)
     let altimeter = try orMissing(&parts, defaultValue: nil, altimeterParser.parseMETAR)
+    let supplementary = try supplementaryParser.parse(&parts)
+    let colorState = METAR.ColorState.parse(&parts)
+    let trends = try trendParser.parse(&parts, observedAt: date)
     let (remarks, remarksString) = try parseRemarks(&parts, date)
 
     return METAR(
@@ -90,9 +95,23 @@ actor METARParser {
       temperature: tempDewpoint.0,
       dewpoint: tempDewpoint.1,
       altimeter: altimeter,
+      recentWeather: supplementary.recentWeather,
+      runwayWindshear: supplementary.runwayWindshear,
+      seaSurface: supplementary.seaSurface,
+      runwayStates: supplementary.runwayStates,
+      colorState: colorState,
+      trends: trends,
       remarks: remarks,
       remarksString: remarksString
     )
+  }
+
+  /// Parses one trend group with the shared trend parser, for `METAR.Trend.init(coded:)`.
+  static func parseTrend(
+    _ parts: inout [Substring],
+    observedAt: DateComponents
+  ) throws(Error) -> METAR.Trend? {
+    try trendParser.parseTrend(&parts, observedAt: observedAt)
   }
 
   private static func parseIssuance(_ parts: inout [String.SubSequence]) throws(Error)

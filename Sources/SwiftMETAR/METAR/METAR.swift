@@ -60,6 +60,26 @@ public struct METAR: Sendable {
   /// The sea-level pressure, used by pilots to set their altimeter datum.
   public let altimeter: Altimeter?
 
+  /// Weather that occurred since the previous report or in the past hour, but
+  /// is no longer occurring (`RERA`, `REFZRA`). Reported by ICAO stations.
+  public let recentWeather: [Weather]
+
+  /// Runways affected by wind shear. Reported by ICAO stations.
+  public let runwayWindshear: [RunwayWindshear]
+
+  /// The sea-surface temperature, state, or wave height. Reported by ICAO
+  /// stations on coasts and offshore platforms.
+  public let seaSurface: SeaSurface?
+
+  /// Runway surface conditions in the regional (EUR) runway state format.
+  public let runwayStates: [RunwayState]
+
+  /// The NATO military color state. Reported by military stations.
+  public let colorState: ColorState?
+
+  /// Trend forecasts for the next two hours. Reported by ICAO stations.
+  public let trends: [Trend]
+
   /// Remarks published along with the METAR. Remarks are typically
   /// machine-generated, but can also be human-written in plain text.
   public let remarks: [RemarkEntry]
@@ -111,7 +131,8 @@ public struct METAR: Sendable {
 
    XML parsing has broader error tolerance since values are pre-parsed into
    structured fields by the data source, but does not populate remarks,
-   runway visual range, or wind direction ranges.
+   runway visual range, wind direction ranges, recent weather, runway wind
+   shear, sea-surface conditions, runway states, color states, or trends.
 
    - Parameter data: The XML data.
    - Returns: An `AsyncStream` of ``XMLParseResult`` values, allowing callers

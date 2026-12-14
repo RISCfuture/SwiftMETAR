@@ -252,12 +252,45 @@ struct DecodeMETAR: AsyncParsableCommand {
       )
     }
 
+    printSupplementaryInformation(metar)
+    printTrends(metar)
+
     if remarks {
       print()
       printRemarks(metar: metar)
     }
 
     print()
+  }
+
+  private func printSupplementaryInformation(_ metar: METAR) {
+    if !metar.recentWeather.isEmpty {
+      lprint(
+        "Recent weather: \(metar.recentWeather, format: .list(memberStyle: .weather, type: .and))"
+      )
+    }
+    for windshear in metar.runwayWindshear {
+      lprint("Wind shear: \(windshear, format: .runwayWindshear)")
+    }
+    if let seaSurface = metar.seaSurface {
+      lprint("Sea surface: \(seaSurface, format: .seaSurface)")
+    }
+    for state in metar.runwayStates {
+      print(sentenceCased(String(localized: "\(state, format: .runwayState)")))
+    }
+    if let colorState = metar.colorState {
+      lprint("Color state: \(colorState, format: .colorState)")
+    }
+  }
+
+  private func printTrends(_ metar: METAR) {
+    for trend in metar.trends {
+      lprint("Trend: \(trend, format: .trend)")
+    }
+  }
+
+  private func sentenceCased(_ string: String) -> String {
+    string.prefix(1).uppercased() + string.dropFirst()
   }
 
   private func printRemarks(metar: METAR) {

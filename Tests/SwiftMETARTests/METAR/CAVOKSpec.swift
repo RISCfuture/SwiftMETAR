@@ -15,10 +15,12 @@ struct CAVOKTests {
     #expect(observation.visibility == .greaterThan(.meters(9999)))
     #expect(observation.temperature == 5)
     #expect(observation.dewpoint == 2)
+    #expect(observation.trends == [.noSignificantChange])
+    #expect(observation.remarks.isEmpty)
   }
 
   @Test
-  func `parses a CAVOK note with a remark`() async throws {
+  func `parses a CAVOK note with a TEMPO trend`() async throws {
     let string =
       "METAR LFSB 031600Z AUTO 22008KT 150V260 CAVOK 12/05 Q1002 TEMPO 26025G50KT 1200 +SHRA SCT035CB"
 
@@ -28,5 +30,7 @@ struct CAVOKTests {
     #expect(observation.visibility == .greaterThan(.meters(9999)))
     #expect(observation.temperature == 12)
     #expect(observation.dewpoint == 5)
+    #expect(observation.trends.count == 1)
+    #expect(observation.remarks.isEmpty)
   }
 }

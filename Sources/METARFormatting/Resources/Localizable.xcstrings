@@ -12,8 +12,50 @@
         }
       }
     },
+    "%@: %@" : {
+      "comment" : "runway state (location, details)"
+    },
+    "all runways" : {
+      "comment" : "runway state location\nrunway windshear"
+    },
+    "amber" : {
+      "comment" : "military color state color"
+    },
+    "at %@" : {
+      "comment" : "trend time"
+    },
     "%@ (augmented)" : {
       "comment" : "observation type remark"
+    },
+    "becoming: %@" : {
+      "comment" : "METAR trend"
+    },
+    "blue" : {
+      "comment" : "military color state color"
+    },
+    "braking action good" : {
+      "comment" : "runway friction"
+    },
+    "braking action medium" : {
+      "comment" : "runway friction"
+    },
+    "braking action medium to good" : {
+      "comment" : "runway friction"
+    },
+    "braking action medium to poor" : {
+      "comment" : "runway friction"
+    },
+    "braking action poor" : {
+      "comment" : "runway friction"
+    },
+    "braking action unreliable or unmeasurable" : {
+      "comment" : "runway friction"
+    },
+    "calm (glassy)" : {
+      "comment" : "state of sea"
+    },
+    "calm (rippled)" : {
+      "comment" : "state of sea"
     },
     "%@ (change: %@)" : {
       "comment" : "remark",
@@ -48,6 +90,48 @@
         }
       }
     },
+    "clear and dry" : {
+      "comment" : "runway deposit"
+    },
+    "closed due to snow" : {
+      "comment" : "runway state"
+    },
+    "compacted or rolled snow" : {
+      "comment" : "runway deposit"
+    },
+    "contaminants cleared" : {
+      "comment" : "runway state"
+    },
+    "covering 10% or less of the runway" : {
+      "comment" : "runway deposit extent"
+    },
+    "covering 11–25% of the runway" : {
+      "comment" : "runway deposit extent"
+    },
+    "covering 26–50% of the runway" : {
+      "comment" : "runway deposit extent"
+    },
+    "covering 51–100% of the runway" : {
+      "comment" : "runway deposit extent"
+    },
+    "damp" : {
+      "comment" : "runway deposit"
+    },
+    "depth %@" : {
+      "comment" : "runway deposit depth"
+    },
+    "depth 40 cm or more" : {
+      "comment" : "runway deposit depth"
+    },
+    "depth less than 1 mm" : {
+      "comment" : "runway deposit depth"
+    },
+    "dry snow" : {
+      "comment" : "runway deposit"
+    },
+    "friction coefficient %@" : {
+      "comment" : "runway friction"
+    },
     "%@ %@ %@ from %@ to %@" : {
       "comment" : "turbulence (frequency, intensity, location, base, top)",
       "localizations" : {
@@ -58,6 +142,18 @@
           }
         }
       }
+    },
+    "frozen ruts or ridges" : {
+      "comment" : "runway deposit"
+    },
+    "green" : {
+      "comment" : "military color state color"
+    },
+    "high" : {
+      "comment" : "state of sea"
+    },
+    "ice" : {
+      "comment" : "runway deposit"
     },
     "%@ %@ %@ in the vicinity" : {
       "comment" : "weather phenomena (intensity, descriptor, phenomena)",
@@ -233,6 +329,51 @@
     "%@ inoperative" : {
       "comment" : "sensor inoperative remark"
     },
+    "no significant change" : {
+      "comment" : "METAR trend"
+    },
+    "phenomenal" : {
+      "comment" : "state of sea"
+    },
+    "red" : {
+      "comment" : "military color state color"
+    },
+    "rime or frost" : {
+      "comment" : "runway deposit"
+    },
+    "rough" : {
+      "comment" : "state of sea"
+    },
+    "runway %@" : {
+      "comment" : "runway state location\nrunway windshear"
+    },
+    "runway not operational due to snow, slush, ice, or clearance" : {
+      "comment" : "runway deposit depth"
+    },
+    "%@ (runway unusable)" : {
+      "comment" : "military color state (color), black prefix"
+    },
+    "sea surface not observed" : {
+      "comment" : "sea surface conditions"
+    },
+    "significant wave height %@" : {
+      "comment" : "sea surface conditions"
+    },
+    "slight" : {
+      "comment" : "state of sea"
+    },
+    "slush" : {
+      "comment" : "runway deposit"
+    },
+    "smooth" : {
+      "comment" : "state of sea"
+    },
+    "state %@" : {
+      "comment" : "sea surface conditions"
+    },
+    "temporarily: %@" : {
+      "comment" : "METAR trend"
+    },
     "%@ through %@" : {
       "localizations" : {
         "en" : {
@@ -242,6 +383,18 @@
           }
         }
       }
+    },
+    "until %@" : {
+      "comment" : "trend time"
+    },
+    "very high" : {
+      "comment" : "state of sea"
+    },
+    "very rough" : {
+      "comment" : "state of sea"
+    },
+    "visibility %@" : {
+      "comment" : "trend forecast"
     },
     "%@ visibility sensor" : {
       "comment" : "sensor type"
@@ -590,7 +743,7 @@
       "comment" : "lightning frequency\nturbulence frequency"
     },
     "from %@" : {
-      "comment" : "TAF period (date range)\nTAF period (date)"
+      "comment" : "TAF period (date range)\nTAF period (date)\ntrend time"
     },
     "from <unknown>" : {
       "comment" : "TAF period (date)"
@@ -725,7 +878,7 @@
       "comment" : "icing intensity"
     },
     "moderate" : {
-      "comment" : "turbulence intensity\nweather intensity"
+      "comment" : "state of sea\nturbulence intensity\nweather intensity"
     },
     "moving %@" : {
       "comment" : "remark part"
@@ -761,7 +914,7 @@
       "comment" : "sky condition"
     },
     "no significant weather" : {
-      "comment" : "remark"
+      "comment" : "remark\ntrend forecast"
     },
     "no SPECI issuances" : {
       "comment" : "remark"
@@ -1094,7 +1247,7 @@
       "comment" : "direction"
     },
     "temperature %@" : {
-      "comment" : "forecast temperature\nremark"
+      "comment" : "forecast temperature\nremark\nsea surface conditions"
     },
     "temperature %@ at %@" : {
       "comment" : "forecast temperature",
@@ -1211,8 +1364,20 @@
     "west" : {
       "comment" : "direction"
     },
+    "wet or water patches" : {
+      "comment" : "runway deposit"
+    },
+    "wet snow" : {
+      "comment" : "runway deposit"
+    },
+    "white" : {
+      "comment" : "military color state color"
+    },
     "wind data estimated" : {
       "comment" : "remark"
+    },
+    "winds %@" : {
+      "comment" : "trend forecast"
     },
     "wind shear %@ at %@" : {
       "comment" : "windshear",
@@ -1261,6 +1426,15 @@
     },
     "winds change to %@ after <unknown>" : {
       "comment" : "remark"
+    },
+    "yellow" : {
+      "comment" : "military color state color"
+    },
+    "yellow 1" : {
+      "comment" : "military color state color"
+    },
+    "yellow 2" : {
+      "comment" : "military color state color"
     }
   },
   "version" : "1.0"

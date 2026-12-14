@@ -31,6 +31,18 @@
 - ``dewpoint``
 - ``altimeter``
 
+### Supplementary Information
+
+- ``recentWeather``
+- ``runwayWindshear-swift.property``
+- ``seaSurface-swift.property``
+- ``runwayStates``
+- ``colorState-swift.property``
+
+### Trend
+
+- ``trends``
+
 ### Remarks
 
 - ``remarks``
@@ -40,3 +52,8 @@
 
 - ``Issuance-swift.enum``
 - ``Observer-swift.enum``
+- ``RunwayWindshear-swift.enum``
+- ``SeaSurface-swift.struct``
+- ``RunwayState``
+- ``ColorState-swift.struct``
+- ``Trend-swift.enum``
