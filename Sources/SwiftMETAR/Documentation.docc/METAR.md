@@ -18,6 +18,7 @@
 - ``issuance-swift.property``
 - ``stationID``
 - ``observer-swift.property``
+- ``isCorrected``
 
 ### Conditions
 

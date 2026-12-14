@@ -15,7 +15,8 @@ struct METARCodedTests {
       "METAR KOKC 011955Z AUTO 27020G35KT 3/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 "
         + "RMK AO2 TSB25",
       "SPECI KLAX 121947Z 25008KT 10SM BKN015 OVC025 M02/M05 Q1013",
-      "METAR KJFK 121951Z VRB03KT CAVOK 22/13 A3001"
+      "METAR KJFK 121951Z VRB03KT CAVOK 22/13 A3001",
+      "METAR EGLL 132320Z COR AUTO 20006KT 9999 NCD 08/06 Q1021"
     ]
   )
   func `coded string reparses to same values`(_ string: String) async throws {
@@ -23,6 +24,8 @@ struct METARCodedTests {
     let reparsed = try await METAR.from(string: original.codedString)
 
     #expect(reparsed.stationID == original.stationID)
+    #expect(reparsed.isCorrected == original.isCorrected)
+    #expect(reparsed.observer == original.observer)
     #expect(reparsed.calendarDate.day == original.calendarDate.day)
     #expect(reparsed.calendarDate.hour == original.calendarDate.hour)
     #expect(reparsed.wind == original.wind)

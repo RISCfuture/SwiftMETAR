@@ -14,7 +14,8 @@ extension METAR: CodedRepresentable {
    */
   public var codedString: String {
     var tokens = [issuance.rawValue, stationID, Self.zuluTimestamp(calendarDate)]
-    if !observer.rawValue.isEmpty { tokens.append(observer.rawValue) }
+    if isCorrected { tokens.append("COR") }
+    if observer == .automated { tokens.append("AUTO") }
     if let wind { tokens.append(wind.codedString) }
 
     if conditions.contains(.cavok) {

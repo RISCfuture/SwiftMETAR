@@ -48,9 +48,11 @@ actor METARParser {
   ) throws(Error) -> METAR {
     var parts = codedMETAR.split(separator: .whitespacesAndNewlines)
     let issuance = try parseIssuance(&parts)
+    var isCorrected = consumeCorrection(&parts)
     let stationID = try parseLocationID(&parts)
     let date = try dateParser.parse(&parts, referenceDate: referenceDate)
-    let observer = try parseObserver(&parts)
+    let (observer, correctedInModifiers) = try parseModifiers(&parts)
+    isCorrected = isCorrected || correctedInModifiers
     let wind = try orMissing(&parts, defaultValue: nil, WindParser.parse)
 
     let visibility: Visibility?
@@ -79,6 +81,7 @@ actor METARParser {
       stationID: stationID,
       calendarDate: date,
       observer: observer,
+      isCorrected: isCorrected,
       wind: wind,
       visibility: visibility,
       runwayVisibility: runwayViz,
@@ -105,14 +108,29 @@ actor METARParser {
     return type
   }
 
-  private static func parseObserver(_ parts: inout [String.SubSequence]) throws(Error)
-    -> METAR.Observer
+  private static func consumeCorrection(_ parts: inout [String.SubSequence]) -> Bool {
+    guard parts.first == "COR" else { return false }
+    parts.removeFirst()
+    return true
+  }
+
+  /// Consumes the `COR` and `AUTO` modifiers that may follow the time, in either order.
+  private static func parseModifiers(_ parts: inout [String.SubSequence]) throws(Error)
+    -> (observer: METAR.Observer, isCorrected: Bool)
   {
     guard !parts.isEmpty else { throw Error.badFormat }
 
-    let observer = METAR.Observer(rawValue: String(parts[0]))
-    if observer != nil { parts.removeFirst() }
-    return observer ?? .human
+    var observer = METAR.Observer.human
+    var isCorrected = false
+    while let modifier = parts.first {
+      switch modifier {
+        case "AUTO": observer = .automated
+        case "COR": isCorrected = true
+        default: return (observer, isCorrected)
+      }
+      parts.removeFirst()
+    }
+    return (observer, isCorrected)
   }
 
   private static func parseVisibility(_ parts: inout [Substring]) throws(Error) -> Visibility? {

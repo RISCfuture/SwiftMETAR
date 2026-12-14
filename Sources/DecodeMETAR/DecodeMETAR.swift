@@ -222,6 +222,7 @@ struct DecodeMETAR: AsyncParsableCommand {
 
     lprint("Issued: \(metar.date, format: .dateTime) (\(metar.issuance, format: .issuance))")
     lprint("Observer: \(metar.observer, format: .observer)")
+    if metar.isCorrected { lprint("Corrected report") }
     if let wind = metar.wind {
       lprint("Wind: \(wind, format: .wind)")
     }

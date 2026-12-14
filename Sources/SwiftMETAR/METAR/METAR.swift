@@ -23,8 +23,12 @@ public struct METAR: Sendable {
   /// The components for the date this METAR was generated.
   public let calendarDate: DateComponents
 
-  /// Who or what recorded the observation.
+  /// Who or what recorded the observation: `.automated` when the report is
+  /// marked `AUTO`, otherwise `.human`.
   public let observer: Observer
+
+  /// This report corrects a previously issued one (`COR`).
+  public let isCorrected: Bool
 
   /// The recorded winds.
   public let wind: Wind?
@@ -146,6 +150,12 @@ public struct METAR: Sendable {
     case automated = "AUTO"
 
     /// This is a corrected report.
+    @available(
+      *,
+      deprecated,
+      message:
+        "Corrections are reported by METAR.isCorrected; the parser no longer produces this case."
+    )
     case corrected = "COR"
   }
 }

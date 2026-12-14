@@ -118,7 +118,7 @@ struct METARXMLTests {
   }
 
   @Test
-  func `parses a corrected report`() async throws {
+  func `parses a corrected automated report`() async throws {
     let xml = """
       <response><data>
       <METAR>
@@ -126,6 +126,7 @@ struct METARXMLTests {
         <observation_time>2024-01-01T12:00:00Z</observation_time>
         <quality_control_flags>
           <corrected>TRUE</corrected>
+          <auto>TRUE</auto>
         </quality_control_flags>
         <wind_dir_degrees>180</wind_dir_degrees>
         <wind_speed_kt>5</wind_speed_kt>
@@ -144,7 +145,8 @@ struct METARXMLTests {
     }
 
     let metar = metars[0]
-    #expect(metar.observer == .corrected)
+    #expect(metar.isCorrected)
+    #expect(metar.observer == .automated)
     #expect(metar.visibility == .greaterThan(.statuteMilesDecimal(6)))
   }
 

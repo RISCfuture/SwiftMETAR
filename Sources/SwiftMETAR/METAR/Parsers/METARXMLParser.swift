@@ -28,8 +28,7 @@ actor METARXMLParser {
         default: .routine
       }
 
-    let observer: METAR.Observer =
-      if entry.corrected { .corrected } else if entry.auto { .automated } else { .human }
+    let observer: METAR.Observer = entry.auto ? .automated : .human
 
     let wind = try XMLParsing.buildWind(
       dirDegrees: entry.windDirDegrees,
@@ -68,6 +67,7 @@ actor METARXMLParser {
       stationID: stationID,
       calendarDate: calendarDate,
       observer: observer,
+      isCorrected: entry.corrected,
       wind: wind,
       visibility: visibility,
       runwayVisibility: [],

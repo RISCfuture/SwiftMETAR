@@ -4,17 +4,29 @@
 
 ### Added
 
+- `METAR.isCorrected` reports whether a METAR or SPECI is a correction (`COR`),
+  independent of `AUTO`. `COR` is accepted after the report type
+  (`METAR COR EGLL …`) and after the time, alone or with `AUTO` in either order
+  (#15).
 - `RunwayVisibility.tendency` holds the past tendency (`U`, `D`, `N`) at the end
   of an ICAO runway visual range group (`R12/1100U`).
 
 ### Changed
 
+- `METAR.codedString` writes `COR` before `AUTO` after the timestamp.
 - `RunwayVisibility.codedString` writes metric values in the ICAO form: four
   zero-padded digits with no unit (`R17L/0800`, was `R17L/800M`). Values in feet
   keep the `FT` suffix.
 
+### Deprecated
+
+- `METAR.Observer.corrected`: use `METAR.isCorrected`. The parser no longer
+  produces this case.
+
 ### Fixed
 
+- METARs with both `COR` and `AUTO` no longer fail to parse (#15), and the AUTO
+  flag is no longer lost on corrected reports from aviationweather.gov XML.
 - ICAO runway visual range groups without a unit (`R26/0800`, `R14L/P2000`,
   `R10/M0050`) parse as metres instead of rejecting the whole METAR.
 - Unobserved-data slash groups from automated stations no longer fail the
