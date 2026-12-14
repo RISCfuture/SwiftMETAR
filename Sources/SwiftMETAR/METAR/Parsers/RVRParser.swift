@@ -9,12 +9,38 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
   private static let distanceRef = Reference<UInt16>()
   private static let distance1Ref = Reference<UInt16>()
   private static let distance2Ref = Reference<UInt16>()
-  private static let unitRef = Reference<Substring>()
+  private static let unitRef = Reference<Substring?>()
+  private static let tendencyRef = Reference<RunwayVisibility.Tendency?>()
 
   private static let runwayRx = Regex {
     "R"
     Capture(as: RVRParser.runwayRef) {
       OneOrMore { CharacterClass("A"..."Z", "0"..."9") }
+    }
+  }
+  private static let unitRx = Regex {
+    Capture(as: RVRParser.unitRef) {
+      Optionally {
+        ChoiceOf {
+          "FT"
+          "M"
+        }
+      }
+    } transform: { (unit: Substring) -> Substring? in
+      unit.isEmpty ? nil : unit
+    }
+  }
+  private static let tendencyRx = Regex {
+    Capture(as: RVRParser.tendencyRef) {
+      Optionally {
+        ChoiceOf {
+          "U"
+          "D"
+          "N"
+        }
+      }
+    } transform: { (tendency: Substring) -> RunwayVisibility.Tendency? in
+      RunwayVisibility.Tendency(rawValue: String(tendency))
     }
   }
   private static let visRx = LockedRegex(
@@ -37,12 +63,8 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
       } transform: {
         .init($0)!
       }
-      Capture(as: RVRParser.unitRef) {
-        ChoiceOf {
-          "FT"
-          "M"
-        }
-      }
+      RVRParser.unitRx
+      RVRParser.tendencyRx
       Anchor.endOfSubject
     }
   )
@@ -82,12 +104,8 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
       } transform: {
         .init($0)!
       }
-      Capture(as: RVRParser.unitRef) {
-        ChoiceOf {
-          "FT"
-          "M"
-        }
-      }
+      RVRParser.unitRx
+      RVRParser.tendencyRx
       Anchor.endOfSubject
     }
   )
@@ -107,7 +125,13 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
         let units = match[Self.unitRef]
 
         let value = visibilityValue(quantity, bound: bound, units: units)
-        visibilities.append(RunwayVisibility(runwayID: String(runway), visibility: value))
+        visibilities.append(
+          RunwayVisibility(
+            runwayID: String(runway),
+            visibility: value,
+            tendency: match[Self.tendencyRef]
+          )
+        )
       } else if let match = try Self.variableRx.wholeMatch(in: parts[0]) {
         parts.removeFirst()
 
@@ -121,7 +145,11 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
         let low = visibilityValue(lowQuantity, bound: lowBound, units: units)
         let high = visibilityValue(highQuantity, bound: highBound, units: units)
         visibilities.append(
-          RunwayVisibility(runwayID: String(runway), visibility: .variable(low, high))
+          RunwayVisibility(
+            runwayID: String(runway),
+            visibility: .variable(low, high),
+            tendency: match[Self.tendencyRef]
+          )
         )
       } else {
         return visibilities
@@ -129,11 +157,12 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
     }
   }
 
-  private func visibilityValue(_ value: UInt16, bound: Character?, units: Substring) -> Visibility {
+  private func visibilityValue(_ value: UInt16, bound: Character?, units: Substring?) -> Visibility
+  {
     switch bound {
       case "M":
         switch units {
-          case "M":
+          case "M", nil:
             return .lessThan(.meters(value))
           case "FT":
             return .lessThan(.feet(value))
@@ -141,7 +170,7 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
         }
       case "P":
         switch units {
-          case "M":
+          case "M", nil:
             return .greaterThan(.meters(value))
           case "FT":
             return .greaterThan(.feet(value))
@@ -149,7 +178,7 @@ final class RVRParser: WarmableParser, @unchecked Sendable {
         }
       case .none:
         switch units {
-          case "M":
+          case "M", nil:
             return .equal(.meters(value))
           case "FT":
             return .equal(.feet(value))

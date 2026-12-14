@@ -12,11 +12,26 @@ extension RunwayVisibility {
     public var visibilityFormat = Visibility.FormatStyle()
 
     public func format(_ value: RunwayVisibility) -> String {
-      String(
+      guard let tendency = value.tendency else {
+        return String(
+          localized:
+            "runway \(value.runwayID) visibility \(value.visibility, format: visibilityFormat)",
+          comment: "runway visibility"
+        )
+      }
+      return String(
         localized:
-          "runway \(value.runwayID) visibility \(value.visibility, format: visibilityFormat)",
-        comment: "runway visibility"
+          "runway \(value.runwayID) visibility \(value.visibility, format: visibilityFormat), trend \(describe(tendency))",
+        comment: "runway visibility with its past tendency"
       )
+    }
+
+    private func describe(_ tendency: RunwayVisibility.Tendency) -> String {
+      switch tendency {
+        case .increasing: String(localized: "increasing", comment: "visibility tendency")
+        case .decreasing: String(localized: "decreasing", comment: "visibility tendency")
+        case .noChange: String(localized: "no change", comment: "visibility tendency")
+      }
     }
   }
 }

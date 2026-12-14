@@ -61,11 +61,67 @@ struct RVRTests {
   }
 
   @Test(arguments: [
+    ("R26/0800", RunwayVisibility(runwayID: "26", visibility: .equal(.meters(800)))),
+    ("R14L/P2000", RunwayVisibility(runwayID: "14L", visibility: .greaterThan(.meters(2000)))),
+    ("R10/M0050", RunwayVisibility(runwayID: "10", visibility: .lessThan(.meters(50)))),
+    (
+      "R12/1100U",
+      RunwayVisibility(runwayID: "12", visibility: .equal(.meters(1100)), tendency: .increasing)
+    ),
+    (
+      "R26/0550N",
+      RunwayVisibility(runwayID: "26", visibility: .equal(.meters(550)), tendency: .noChange)
+    ),
+    (
+      "R20/0800MD",
+      RunwayVisibility(runwayID: "20", visibility: .equal(.meters(800)), tendency: .decreasing)
+    ),
+    (
+      "R17L/2600FTU",
+      RunwayVisibility(runwayID: "17L", visibility: .equal(.feet(2600)), tendency: .increasing)
+    ),
+    (
+      "R24/0600V1000U",
+      RunwayVisibility(
+        runwayID: "24",
+        visibility: .variable(.equal(.meters(600)), .equal(.meters(1000))),
+        tendency: .increasing
+      )
+    )
+  ])
+  func `parses ICAO runway visual range`(_ coded: String, _ expected: RunwayVisibility) throws {
+    #expect(try RunwayVisibility(coded: coded) == expected)
+  }
+
+  @Test
+  func `parses ICAO runway visual range in a whole METAR`() async throws {
+    let string =
+      "METAR LECO 132300Z 16006KT 0200 R21/P2000 R03/0650N FG NSC 06/06 Q1029"
+    let metar = try await METAR.from(string: string)
+
+    #expect(
+      metar.runwayVisibility == [
+        RunwayVisibility(runwayID: "21", visibility: .greaterThan(.meters(2000))),
+        RunwayVisibility(runwayID: "03", visibility: .equal(.meters(650)), tendency: .noChange)
+      ]
+    )
+    #expect(
+      try await METAR.from(string: metar.codedString).runwayVisibility == metar.runwayVisibility
+    )
+  }
+
+  @Test(arguments: [
     RunwayVisibility(runwayID: "17L", visibility: .equal(.feet(2600))),
     RunwayVisibility(runwayID: "17L", visibility: .equal(.meters(800))),
     RunwayVisibility(
       runwayID: "01L",
       visibility: .variable(.equal(.feet(600)), .equal(.feet(1000)))
+    ),
+    RunwayVisibility(runwayID: "12", visibility: .equal(.meters(1100)), tendency: .increasing),
+    RunwayVisibility(
+      runwayID: "24",
+      visibility: .variable(.equal(.meters(600)), .equal(.meters(1000))),
+      tendency: .decreasing
     ),
     RunwayVisibility(runwayID: "01L", visibility: .lessThan(.feet(600))),
     RunwayVisibility(runwayID: "27", visibility: .greaterThan(.feet(6000))),
@@ -80,7 +136,7 @@ struct RVRTests {
 
   @Test(arguments: [
     (RunwayVisibility(runwayID: "17L", visibility: .equal(.feet(2600))), "R17L/2600FT"),
-    (RunwayVisibility(runwayID: "17L", visibility: .equal(.meters(800))), "R17L/800M"),
+    (RunwayVisibility(runwayID: "17L", visibility: .equal(.meters(800))), "R17L/0800"),
     (
       RunwayVisibility(
         runwayID: "01L",
@@ -89,7 +145,20 @@ struct RVRTests {
       "R01L/600V1000FT"
     ),
     (RunwayVisibility(runwayID: "01L", visibility: .lessThan(.feet(600))), "R01L/M600FT"),
-    (RunwayVisibility(runwayID: "27", visibility: .greaterThan(.feet(6000))), "R27/P6000FT")
+    (RunwayVisibility(runwayID: "27", visibility: .greaterThan(.feet(6000))), "R27/P6000FT"),
+    (
+      RunwayVisibility(runwayID: "12", visibility: .equal(.meters(1100)), tendency: .increasing),
+      "R12/1100U"
+    ),
+    (RunwayVisibility(runwayID: "14L", visibility: .greaterThan(.meters(2000))), "R14L/P2000"),
+    (RunwayVisibility(runwayID: "10", visibility: .lessThan(.meters(50))), "R10/M0050"),
+    (
+      RunwayVisibility(
+        runwayID: "24",
+        visibility: .variable(.equal(.meters(600)), .equal(.meters(1000)))
+      ),
+      "R24/0600V1000"
+    )
   ])
   func `emits canonical coded strings`(_ value: RunwayVisibility, _ expected: String) {
     #expect(value.codedString == expected)

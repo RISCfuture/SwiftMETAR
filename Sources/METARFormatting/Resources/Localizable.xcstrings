@@ -515,6 +515,9 @@
         }
       }
     },
+    "decreasing" : {
+      "comment" : "visibility tendency"
+    },
     "distant" : {
       "comment" : "lightning proximity\nsignific. clouds remark part"
     },
@@ -627,6 +630,9 @@
     },
     "ice pellets" : {
       "comment" : "weather phenomenon"
+    },
+    "increasing" : {
+      "comment" : "visibility tendency"
     },
     "in the vicinity" : {
       "comment" : "lightning proximity"
@@ -747,6 +753,9 @@
     },
     "no amendments after <unknown>" : {
       "comment" : "remark"
+    },
+    "no change" : {
+      "comment" : "visibility tendency"
     },
     "no significant clouds" : {
       "comment" : "sky condition"
@@ -935,6 +944,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "runway %1$@ visibility %2$@"
+          }
+        }
+      }
+    },
+    "runway %@ visibility %@, trend %@" : {
+      "comment" : "runway visibility with its past tendency",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "runway %1$@ visibility %2$@, trend %3$@"
           }
         }
       }

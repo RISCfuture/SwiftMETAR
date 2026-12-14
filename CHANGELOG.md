@@ -1,5 +1,23 @@
 # Change Log
 
+## [Unreleased]
+
+### Added
+
+- `RunwayVisibility.tendency` holds the past tendency (`U`, `D`, `N`) at the end
+  of an ICAO runway visual range group (`R12/1100U`).
+
+### Changed
+
+- `RunwayVisibility.codedString` writes metric values in the ICAO form: four
+  zero-padded digits with no unit (`R17L/0800`, was `R17L/800M`). Values in feet
+  keep the `FT` suffix.
+
+### Fixed
+
+- ICAO runway visual range groups without a unit (`R26/0800`, `R14L/P2000`,
+  `R10/M0050`) parse as metres instead of rejecting the whole METAR.
+
 ## [5.0.0] - 2026-10-28
 
 ### Changed
