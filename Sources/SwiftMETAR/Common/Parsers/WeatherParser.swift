@@ -28,7 +28,7 @@ final class WeatherParser: WarmableParser, @unchecked Sendable {
   private static let noRecordedWx = LockedRegex(
     Regex {
       Anchor.startOfSubject
-      Repeat("/", 2...)
+      Repeat("/", 2...5)
       Anchor.endOfSubject
     }
   )

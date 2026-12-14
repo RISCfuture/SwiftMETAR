@@ -17,6 +17,11 @@
 
 - ICAO runway visual range groups without a unit (`R26/0800`, `R14L/P2000`,
   `R10/M0050`) parse as metres instead of rejecting the whole METAR.
+- Unobserved-data slash groups from automated stations no longer fail the
+  METAR. A cloud layer whose type could not be observed (`FEW020///`) parses with
+  a `nil` type; cloud groups without an amount or height (`//////`, `///015`,
+  `FEW///`, `VV///`, `///CB`) are skipped; and a `////` visibility parses as
+  `nil`.
 
 ## [5.0.0] - 2026-10-28
 

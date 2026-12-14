@@ -149,6 +149,63 @@ struct ConditionsTests {
   }
 
   @Test
+  func `parses a layer with an unobservable type`() async throws {
+    let metar = try await METAR.from(
+      string: "METAR LEAG 132300Z AUTO 35004KT 320V020 9999 FEW020/// 13/10 Q1028"
+    )
+    #expect(metar.conditions == [.few(2000, type: nil)])
+
+    let multiple = try await METAR.from(
+      string: "METAR EDFM 132320Z AUTO 22004KT 190V250 9999 // FEW045/// OVC051/// 08/04 Q1021"
+    )
+    #expect(multiple.conditions == [.few(4500, type: nil), .overcast(5100, type: nil)])
+    #expect(multiple.weather?.isEmpty == true)
+  }
+
+  @Test(
+    arguments: [
+      "//////", "//////CB", "//////TCU", "/////////", "///015", "///015CB", "///015///", "FEW///",
+      "BKN///TCU", "OVC//////", "VV///", "///CB"
+    ]
+  )
+  func `omits cloud groups lacking an amount or height`(_ group: String) async throws {
+    let metar = try await METAR.from(
+      string: "METAR RORS 132300Z AUTO 35018KT 9999 FEW005 \(group) 23/22 Q1014"
+    )
+    #expect(metar.conditions == [.few(500)])
+  }
+
+  @Test
+  func `parses a report whose only cloud group is unobserved`() async throws {
+    let metar = try await METAR.from(
+      string: "METAR RORS 132300Z AUTO 35018KT 9999 //////TCU 23/22 Q1014"
+    )
+    #expect(metar.conditions.isEmpty)
+    #expect(metar.temperature == 23)
+  }
+
+  @Test
+  func `parses a fully unobserved automated report`() async throws {
+    let metar = try await METAR.from(
+      string: "METAR EHJR 132325Z AUTO 27021KT //// // ///////// 10/07 Q1017"
+    )
+    #expect(metar.visibility == nil)
+    #expect(metar.weather?.isEmpty == true)
+    #expect(metar.conditions.isEmpty)
+    #expect(metar.temperature == 10)
+  }
+
+  @Test
+  func `parses unobserved weather followed by an unobserved cloud group`() async throws {
+    let metar = try await METAR.from(
+      string: "METAR ETNH 132320Z AUTO 25003KT 9999 // ////// 00/00 Q1015"
+    )
+    #expect(metar.weather?.isEmpty == true)
+    #expect(metar.conditions.isEmpty)
+    #expect(metar.altimeter == .hPa(1015))
+  }
+
+  @Test
   func `rejects invalid coded strings`() {
     #expect(throws: Error.self) { try Condition(coded: "XYZ") }
     #expect(throws: Error.self) { try Condition(coded: "") }

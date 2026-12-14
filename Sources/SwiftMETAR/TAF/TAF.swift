@@ -226,6 +226,9 @@ public struct TAF: Sendable {
     public var weather: [Weather]?
 
     /// Any forecasted cloud coverage.
+    ///
+    /// A layer whose type is unobservable (`OVC009///`) has a `nil` type;
+    /// groups lacking an amount or a height are omitted.
     public var conditions: [Condition]
 
     /// Any forecasted windshear.

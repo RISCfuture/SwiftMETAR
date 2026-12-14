@@ -19,9 +19,50 @@ final class ConditionsParser: WarmableParser, @unchecked Sendable {
         .init($0)! * 100
       }
       Capture(as: ceilingTypeRef) {
-        Optionally(Condition.CeilingType.rx)
+        Optionally {
+          ChoiceOf {
+            Condition.CeilingType.rx
+            unobservable
+          }
+        }
       } transform: {
         .init(rawValue: String($0))
+      }
+      Anchor.endOfSubject
+    }
+  )
+  private static let unobservable = "///"
+  private static let unobservableSuffix = Regex {
+    Optionally {
+      ChoiceOf {
+        Condition.CeilingType.rx
+        unobservable
+      }
+    }
+  }
+  /// Cloud groups lacking an amount or a height, which carry no usable layer.
+  private static let unobservedRx = LockedRegex(
+    Regex {
+      Anchor.startOfSubject
+      ChoiceOf {
+        Regex {
+          Repeat("/", count: 6)
+          unobservableSuffix
+        }
+        Regex {
+          unobservable
+          Repeat(.digit, count: 3)
+          unobservableSuffix
+        }
+        Regex {
+          Coverage.rx
+          unobservable
+          unobservableSuffix
+        }
+        Regex {
+          unobservable
+          Condition.CeilingType.rx
+        }
       }
       Anchor.endOfSubject
     }
@@ -48,6 +89,11 @@ final class ConditionsParser: WarmableParser, @unchecked Sendable {
           return [.noSignificantClouds]
         default:
           break
+      }
+
+      if try Self.unobservedRx.wholeMatch(in: condStr) != nil {
+        parts.removeFirst()
+        continue
       }
 
       if let match = try Self.rx.wholeMatch(in: condStr) {

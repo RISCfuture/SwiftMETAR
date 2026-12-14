@@ -40,6 +40,11 @@ public struct METAR: Sendable {
   public let weather: [Weather]?
 
   /// Any observed cloud layers, or other sky conditions.
+  ///
+  /// Automated stations replace unobservable cloud data with slashes. A layer
+  /// whose type is unobservable (`OVC009///`) is included with a `nil` type.
+  /// Groups lacking an amount or a height (`//////`, `///015`, `FEW///`,
+  /// `VV///`) are omitted.
   public let conditions: [Condition]
 
   /// The current temperature, in degrees Celsius.
