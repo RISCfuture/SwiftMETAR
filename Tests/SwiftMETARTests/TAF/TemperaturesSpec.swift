@@ -29,10 +29,12 @@ struct TemperaturesTests {
     #expect(forecast.groups.last?.period.codedString == "BECMG 1512/1514")
   }
 
-  @Test(arguments: ["TEMPO", "BECMG", "PROB30"])
-  func `rejects a missing period after temperatures`(_ marker: String) throws {
+  @Test(arguments: ["TEMPO", "BECMG", "PROB30"], ["", "TX33/1506Z "])
+  func `rejects a change marker that ends the forecast`(_ marker: String, _ temperature: String)
+    throws
+  {
     #expect(throws: SwiftMETAR.Error.invalidPeriod(marker)) {
-      try TAF(coded: "TAF RPLC 150500Z 1506/1612 09008KT 9999 SCT020 TX33/1506Z " + marker)
+      try TAF(coded: "TAF RPLC 150500Z 1506/1612 09008KT 9999 SCT020 " + temperature + marker)
     }
   }
 
