@@ -59,7 +59,7 @@ final class TAFTemperatureParser: WarmableParser, @unchecked Sendable {
 
     while !parts.isEmpty {
       let tempStr = String(parts[0])
-      guard let match = try rx.wholeMatch(in: tempStr) else { return nil }
+      guard let match = try rx.wholeMatch(in: tempStr) else { break }
       parts.removeFirst()
 
       let value = match[signRef] ? -match[temperatureRef] : match[temperatureRef]
@@ -73,6 +73,6 @@ final class TAFTemperatureParser: WarmableParser, @unchecked Sendable {
       temps.append(.init(type: type, value: value, time: time))
     }
 
-    return temps
+    return temps.isEmpty ? nil : temps
   }
 }

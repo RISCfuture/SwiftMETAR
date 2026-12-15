@@ -146,7 +146,7 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
       guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
       else {
-        throw Error.invalidPeriod(String(parts[0]))
+        throw Error.invalidPeriod(parts.first.map(String.init) ?? "TEMPO")
       }
       return .temporary(period)
     }
@@ -170,7 +170,7 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
       guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
       else {
-        throw Error.invalidPeriod(String(parts[0]))
+        throw Error.invalidPeriod(parts.first.map(String.init) ?? "BECMG")
       }
       return .becoming(period)
     }
@@ -212,7 +212,7 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
       let probability = match[probabilityRef]
       guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
       else {
-        throw Error.invalidPeriod(String(parts[0]))
+        throw Error.invalidPeriod(parts.first.map(String.init) ?? probStr)
       }
 
       return .probability(probability, period: period)

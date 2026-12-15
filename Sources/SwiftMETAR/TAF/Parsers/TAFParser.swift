@@ -141,7 +141,8 @@ actor TAFParser {
           TAFRemarksString = nil
         }
 
-        temperatures = temps
+        temperatures.append(contentsOf: temps)
+        originalParts = Array(parts)
       } else if parts.first == "RMK" {
         (TAFRemarks, TAFRemarksString) = try parseRemarks(&parts, refDateForRemarks, false)
       } else {
