@@ -54,7 +54,7 @@ struct TemperaturesTests {
       forecast.temperatures == [
         .init(type: .maximum, value: 33, time: Date().this(day: 25, hour: 22)!),
         .init(type: .minimum, value: 16, time: Date().this(day: 25, hour: 14)!),
-        .init(type: nil, value: 18, time: Date().this(day: 25, hour: 17)!),
+        .init(type: nil, value: 18, time: Date().this(day: 25, hour: 17)!)
       ]
     )
   }
