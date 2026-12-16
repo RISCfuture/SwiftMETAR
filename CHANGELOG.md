@@ -1,5 +1,18 @@
 # Change Log
 
+## [5.1.1] - 2026-12-15
+
+### Fixed
+
+- TAF temperature groups (`TX`/`TN`) followed by another token are no longer
+  dropped, and that token is parsed in place rather than taken as a remark: in
+  `TX33/1506Z TN24/1521Z TEMPO 1506/1512`, both temperatures are kept and the
+  `TEMPO` group is a temporary change, not a plain range (#26).
+- Temperatures on both sides of a change group are all kept, and temperature
+  tokens are not included in the next group's `text`.
+- A TAF ending in `TEMPO`, `BECMG` or `PROBnn` without a period throws
+  `invalidPeriod` instead of crashing.
+
 ## [5.1.0] - 2026-12-13
 
 ### Added
