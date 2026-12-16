@@ -6,6 +6,39 @@ import Testing
 @Suite
 struct TemperaturesTests {
   @Test
+  func `preserves temperatures before a temporary group`() async throws {
+    let change = "TEMPO 1506/1512 02008KT SCT020 BKN100"
+    let forecast = try await TAF.from(
+      string: "TAF RPLC 150500Z 1506/1612 09008KT 9999 SCT020 TX33/1506Z TN24/1521Z\n" + change
+    )
+
+    #expect(forecast.temperatures.map(\.value) == [33, 24])
+    #expect(forecast.groups.count == 2)
+    let group = try #require(forecast.groups.last)
+    #expect(group.period.codedString == "TEMPO 1506/1512")
+    #expect(group.text == change)
+  }
+
+  @Test
+  func `keeps temperatures on both sides of a change group`() throws {
+    let forecast = try TAF(
+      coded: "TAF RPLC 150500Z 1506/1612 09008KT 9999 SCT020 TX33/1506Z "
+        + "BECMG 1512/1514 02008KT TN24/1521Z"
+    )
+    #expect(forecast.temperatures.map(\.value) == [33, 24])
+    #expect(forecast.groups.last?.period.codedString == "BECMG 1512/1514")
+  }
+
+  @Test(arguments: ["TEMPO", "BECMG", "PROB30"], ["", "TX33/1506Z "])
+  func `rejects a change marker that ends the forecast`(_ marker: String, _ temperature: String)
+    throws
+  {
+    #expect(throws: SwiftMETAR.Error.invalidPeriod(marker)) {
+      try TAF(coded: "TAF RPLC 150500Z 1506/1612 09008KT 9999 SCT020 " + temperature + marker)
+    }
+  }
+
+  @Test
   func `parses temperatures`() async throws {
     let string = """
       TAF KFHU 251400Z
