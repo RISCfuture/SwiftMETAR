@@ -15,14 +15,14 @@ concurrency:
 jobs:
   build:
     name: Generate Documentation
-    runs-on: macos-latest
+    runs-on: xcode-27
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: SwiftyLab/setup-swift@v1.14.2
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
-          swift-version: "6.4.2"
+          xcode-version: "27"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
@@ -30,7 +30,7 @@ jobs:
             .build
             ~/.cache/org.swift.swiftpm
             ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-docs-macos-latest-swift6.4-${{ hashFiles('Package.resolved') }}
+          key: swiftpm-docs-xcode27-${{ hashFiles('Package.resolved') }}
       - name: Build
         run: |
           swift package \

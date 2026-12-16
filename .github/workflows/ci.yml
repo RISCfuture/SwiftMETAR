@@ -1,21 +1,15 @@
 # CI Matrix Policy
 #
-# Category A (tools-version 6.2 + macOS 26 min): macos-26 + Swift 6.2
-# Category B (tools-version 6.2 + older macOS):  macos-15 + 6.2, macos-26 + 6.2
-# Category C (tools-version 6.3):                macos-15 + 6.3, macos-26 + 6.3/6.4
-# Linux:                                          ubuntu + Swift 6.3/6.4
+# macOS: Swift comes from the selected Xcode.
+#   macos-26 + Xcode 26.6 (Swift 6.3)
+#   Xcode 27 (Swift 6.4), on Minerva when trusted and the hosted xcode-27 image otherwise
+# Linux: swift:6.3-noble and swift:6.4-resolute containers.
 #   (Package.swift excludes METARFormatting/DecodeMETAR/DecodeTAF on Linux — they format
 #   Measurement values via APIs swift-corelibs-foundation doesn't implement; SwiftMETAR
 #   core + DecodeWindsAloft + tests are unaffected and build/test on Linux normally)
 #
-# This package is Category C. BuildableMacro requires tools-version 6.3, so Swift
-# 6.1 and 6.2 cannot resolve it.
-#
-# On Apple platforms Swift 6.4 runs on macos-26 only. This package ships a String
-# Catalog, so SwiftPM generates string symbols by invoking `xcstringstool
-# generate-symbols --language`, and that flag needs a newer xcstringstool than
-# Xcode 16.4 supplies. Xcode 16.4 is the newest the macos-15 runner image carries,
-# so macos-15 stays on Swift 6.3.
+# BuildableMacro requires tools-version 6.3, so Swift 6.1 and 6.2 cannot resolve
+# this package, and macos-15 (Xcode 26.3 at newest, Swift 6.2) is not tested.
 
 name: CI
 
@@ -31,35 +25,27 @@ concurrency:
 
 jobs:
   route:
-    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@1.1.0
+    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@404aac45b615cb9e43e5b3cd14c38be4d23efafa
     permissions:
       contents: read
   tests:
-    name: Build and Test
+    name: Build and Test (${{ matrix.os }}, Xcode ${{ matrix.xcode }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            swift: "6.3"
           - os: macos-26
-            swift: "6.3"
+            xcode: "26.6"
           - os: macos-26
-            swift: "6.4.2"
-          - os: ubuntu-24.04
-            swift: "6.3"
-          - os: ubuntu-26.04
-            swift: "6.4"
+            xcode: "27"
     needs: route
-    # setup-swift needs sudo for Swift versions other than Xcode 27.2's 6.4.2, so those legs stay hosted
     runs-on: >-
-      ${{ (matrix.os == 'macos-26' || matrix.os == 'macos-latest') && matrix.swift == '6.4.2'
-      && fromJSON(needs.route.outputs[matrix.os]) || matrix.os }}
+      ${{ matrix.xcode == '27' && fromJSON(needs.route.outputs.xcode-27) || matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: SwiftyLab/setup-swift@v1.14.2
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
-          swift-version: ${{ matrix.swift }}
+          xcode-version: ${{ matrix.xcode }}
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
@@ -67,7 +53,28 @@ jobs:
             .build
             ~/.cache/org.swift.swiftpm
             ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-test-${{ matrix.os }}-swift${{ matrix.swift }}-${{ hashFiles('Package.resolved') }}
+          key: swiftpm-test-${{ matrix.os }}-xcode${{ matrix.xcode }}-${{ hashFiles('Package.resolved') }}
+      - name: Build
+        run: swift build -v
+      - name: Test
+        run: swift test -v
+  linux:
+    name: Build and Test (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["swift:6.3-noble", "swift:6.4-resolute"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Cache SwiftPM build products
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            .build
+            ~/.cache/org.swift.swiftpm
+          key: swiftpm-test-${{ matrix.image }}-${{ hashFiles('Package.resolved') }}
       - name: Build
         run: swift build -v
       - name: Test
@@ -75,12 +82,12 @@ jobs:
   documentation:
     name: Build Documentation
     if: github.event_name != 'push'
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: SwiftyLab/setup-swift@v1.14.2
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
-          swift-version: "6.4.2"
+          xcode-version: "27"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
@@ -88,7 +95,7 @@ jobs:
             .build
             ~/.cache/org.swift.swiftpm
             ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-docs-macos-latest-swift6.4-${{ hashFiles('Package.resolved') }}
+          key: swiftpm-docs-xcode27-${{ hashFiles('Package.resolved') }}
       - name: Build documentation
         run: |
           swift package \
