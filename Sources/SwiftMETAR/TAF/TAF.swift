@@ -87,7 +87,8 @@ public struct TAF: Sendable {
    Generates a snapshot of the forecasted weather at a given time within the
    forecast period. The closest prior `FM` (from) entry is combined with any
    subsequent `TEMPO` or `PROB` entries (regardless of probability) to create
-   an aggregate ``Group``, which is returned.
+   an aggregate ``Group``, which is returned. Each entry replaces only what it
+   forecasts; no significant weather (`NSW`) clears earlier weather.
 
    - Parameter date: The date to generate aggregate weather for.
    - Returns: The aggregate weather at that time, or `nil` if `date` is
@@ -101,7 +102,7 @@ public struct TAF: Sendable {
       period: .from(components),
       wind: nil,
       visibility: nil,
-      weather: [],
+      weather: nil,
       conditions: [],
       windshear: nil,
       windshearConditions: false,
@@ -116,13 +117,8 @@ public struct TAF: Sendable {
         case .from(let from):
           guard let fromDate = zuluCal.date(from: from) else { continue }
           if date < fromDate { continue }
-        case .range(let period):
-          if !period.contains(date) { continue }
-        case .probability(_, let period):
-          if !period.contains(date) { continue }
-        case .temporary(let period):
-          if !period.contains(date) { continue }
-        case .becoming(let period):
+        case .range(let period), .probability(_, let period), .temporary(let period, _),
+          .becoming(let period):
           if !period.contains(date) { continue }
       }
       // if we're still here, this period covers the date in question
@@ -135,13 +131,7 @@ public struct TAF: Sendable {
           combinedGroup.conditions = group.conditions
           combinedGroup.windshear = group.windshear
         default:
-          if let wind = group.wind { combinedGroup.wind = wind }
-          if let visibility = group.visibility { combinedGroup.visibility = visibility }
-          if group.weather != nil && !group.weather!.isEmpty {
-            combinedGroup.weather = group.weather
-          }
-          if !group.conditions.isEmpty { combinedGroup.conditions = group.conditions }
-          if let windshear = group.windshear { combinedGroup.windshear = windshear }
+          combinedGroup.overlay(group)
       }
     }
 
@@ -221,11 +211,13 @@ public struct TAF: Sendable {
     /// The forecasted visibility.
     public var visibility: Visibility?
 
-    /// Any forecasted weather phenomena. An empty array means no phenomena
-    /// are forecasted; `nil` means data is not available.
+    /// Any forecasted weather phenomena. An empty array means that no
+    /// significant weather is forecasted (`NSW` or `CAVOK`); `nil` means the
+    /// group does not mention weather.
     public var weather: [Weather]?
 
-    /// Any forecasted cloud coverage.
+    /// Any forecasted cloud coverage, or other sky conditions. A `CAVOK`
+    /// forecast is ``Condition/cavok`` alone.
     public var conditions: [Condition]
 
     /// Any forecasted windshear.
@@ -249,6 +241,21 @@ public struct TAF: Sendable {
     /// Raw remarks, before parsing
     public var remarksString: String?
 
+    /// Replaces the elements that `change` forecasts, keeping the others.
+    mutating func overlay(_ change: Self) {
+      if let wind = change.wind { self.wind = wind }
+      if let visibility = change.visibility { self.visibility = visibility }
+      if let weather = change.weather { self.weather = weather }
+      if let windshear = change.windshear { self.windshear = windshear }
+
+      if !change.conditions.isEmpty {
+        conditions = change.conditions
+      } else if conditions == [.cavok], change.visibility != nil || change.weather != nil {
+        // The change ends CAVOK's visibility or weather, but not its lack of significant clouds.
+        conditions = [.noSignificantClouds]
+      }
+    }
+
     /// A valid period for a TAF or one of its groups.
     public enum Period: CodedRepresentable, Equatable, Sendable {
 
@@ -271,8 +278,10 @@ public struct TAF: Sendable {
        covered by a ``from(_:)`` entry.
 
        - Parameter period: The valid period.
+       - Parameter probability: The probability of this forecast, if given
+                                (`PROB30 TEMPO`).
        */
-      case temporary(_ period: DateComponentsInterval)
+      case temporary(_ period: DateComponentsInterval, probability: Probability? = nil)
 
       /**
        Changing to this forecast within this time period.
@@ -284,26 +293,28 @@ public struct TAF: Sendable {
       /**
        Forecast has a probability of becoming valid between two dates.
 
-       - Parameter probability: The percentage probability of this
-                                forecast.
+       - Parameter probability: The probability of this forecast.
        - Parameter period: The valid period.
        */
-      case probability(_ probability: UInt8, period: DateComponentsInterval)
+      case probability(_ probability: Probability, period: DateComponentsInterval)
 
       /**
        The coded representation of this period, e.g. `"2515/2615"` for a range,
-       `"FM261500"` for a `from`, `"TEMPO 2515/2615"`, `"BECMG 2515/2615"`, or
-       `"PROB30 2515/2615"`. Dates carry only day, hour, and (for `from`)
-       minute; the month and year are not encoded.
+       `"FM261500"` for a `from`, `"TEMPO 2515/2615"`, `"BECMG 2515/2615"`,
+       `"PROB30 2515/2615"`, or `"PROB30 TEMPO 2515/2615"`. Dates carry only day,
+       hour, and (for `from`) minute; the month and year are not encoded. A
+       period ending at midnight ends at hour 24 of the day before.
        */
       public var codedString: String {
         switch self {
           case .range(let period): Self.coded(period)
           case .from(let from): "FM\(Self.dayHourMinute(from))"
-          case .temporary(let period): "TEMPO \(Self.coded(period))"
+          case .temporary(let period, probability: nil): "TEMPO \(Self.coded(period))"
+          case let .temporary(period, probability?):
+            "\(Self.coded(probability)) TEMPO \(Self.coded(period))"
           case .becoming(let period): "BECMG \(Self.coded(period))"
           case let .probability(probability, period):
-            "PROB\(unsafe String(format: "%02d", probability)) \(Self.coded(period))"
+            "\(Self.coded(probability)) \(Self.coded(period))"
         }
       }
 
@@ -326,7 +337,19 @@ public struct TAF: Sendable {
       }
 
       private static func coded(_ period: DateComponentsInterval) -> String {
-        "\(dayHour(period.start))/\(dayHour(period.end))"
+        "\(dayHour(period.start))/\(endDayHour(period.end))"
+      }
+
+      private static func coded(_ probability: Probability) -> String {
+        "PROB\(probability.rawValue)"
+      }
+
+      private static func endDayHour(_ components: DateComponents) -> String {
+        guard components.hour == 0,
+          let midnight = zuluCal.date(from: components),
+          let previousDay = zuluCal.date(byAdding: .day, value: -1, to: midnight)
+        else { return dayHour(components) }
+        return unsafe String(format: "%02d24", zuluCal.component(.day, from: previousDay))
       }
 
       private static func dayHour(_ components: DateComponents) -> String {
@@ -350,9 +373,9 @@ public struct TAF: Sendable {
           case .from(let lhsFrom):
             guard case .from(let rhsFrom) = rhs else { return false }
             return lhsFrom == rhsFrom
-          case .temporary(let lhsPeriod):
-            guard case .temporary(let rhsPeriod) = rhs else { return false }
-            return lhsPeriod == rhsPeriod
+          case let .temporary(lhsPeriod, lhsProb):
+            guard case let .temporary(rhsPeriod, rhsProb) = rhs else { return false }
+            return lhsPeriod == rhsPeriod && lhsProb == rhsProb
           case .becoming(let lhsPeriod):
             guard case .becoming(let rhsPeriod) = rhs else { return false }
             return lhsPeriod == rhsPeriod
@@ -360,6 +383,17 @@ public struct TAF: Sendable {
             guard case let .probability(rhsProb, rhsPeriod) = rhs else { return false }
             return lhsProb == rhsProb && lhsPeriod == rhsPeriod
         }
+      }
+
+      /// The probability of a forecast, as a percentage. No other values are
+      /// forecasted.
+      public enum Probability: UInt8, Codable, Sendable {
+
+        /// A 30% probability (`PROB30`).
+        case thirty = 30
+
+        /// A 40% probability (`PROB40`).
+        case forty = 40
       }
     }
   }

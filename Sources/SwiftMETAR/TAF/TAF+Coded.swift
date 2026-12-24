@@ -52,9 +52,7 @@ extension TAF.Group: CodedRepresentable {
   public var codedString: String {
     var tokens = [period.codedString]
     if let wind { tokens.append(wind.codedString) }
-    if let visibility { tokens.append(visibility.codedString) }
-    if let weather { tokens.append(contentsOf: weather.map(\.codedString)) }
-    tokens.append(contentsOf: conditions.map(\.codedString))
+    tokens.append(contentsOf: codedSkyTokens)
     if let windshear { tokens.append(windshear.codedString) }
     if windshearConditions { tokens.append("WSCONDS") }
     tokens.append(contentsOf: icing.map(\.codedString))
@@ -67,6 +65,18 @@ extension TAF.Group: CodedRepresentable {
     }
 
     return tokens.joined(separator: " ")
+  }
+
+  private var codedSkyTokens: [String] {
+    if conditions.contains(.cavok) { return [Condition.cavok.codedString] }
+
+    var tokens = [String]()
+    if let visibility { tokens.append(visibility.codedString) }
+    if let weather {
+      tokens.append(contentsOf: weather.isEmpty ? ["NSW"] : weather.map(\.codedString))
+    }
+    tokens.append(contentsOf: conditions.map(\.codedString))
+    return tokens
   }
 
   /**

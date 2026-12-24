@@ -200,6 +200,13 @@ struct TAFXMLTests {
           <wx_string>TSRA</wx_string>
           <sky_condition sky_cover="BKN" cloud_base_ft_agl="3000" cloud_type="CB"/>
         </forecast>
+        <forecast>
+          <change_indicator>TEMPO</change_indicator>
+          <probability>40</probability>
+          <fcst_time_from>2024-01-03T06:00:00Z</fcst_time_from>
+          <fcst_time_to>2024-01-03T08:00:00Z</fcst_time_to>
+          <visibility_statute_mi>1</visibility_statute_mi>
+        </forecast>
       </TAF>
       </data></response>
       """
@@ -211,10 +218,18 @@ struct TAFXMLTests {
 
     let group = tafs[0].groups[1]
     if case let .probability(prob, _) = group.period {
-      #expect(prob == 30)
+      #expect(prob == .thirty)
     } else {
       Issue.record("Expected .probability period for PROB group")
     }
+
+    let temporaryGroup = tafs[0].groups[2]
+    if case let .temporary(_, prob) = temporaryGroup.period {
+      #expect(prob == .forty)
+    } else {
+      Issue.record("Expected .temporary period for PROB TEMPO group")
+    }
+    #expect(temporaryGroup.weather == nil)
   }
 
   @Test

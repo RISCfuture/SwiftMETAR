@@ -84,47 +84,10 @@ actor TAFParser {
           }
         }
 
-        let wind = try WindParser.parse(&parts)
-
-        let visibility = try visibilityParser.parse(&parts)
-
-        let weather = try weatherParser.parse(&parts)
-        let conditions = try conditionsParser.parse(&parts)
-
-        let windshear = try windshearParser.parse(&parts)
-        let windshearConditions = try parseWindshearConditions(&parts)
-
-        var icingForecasts = [Icing]()
-        while let icing = try icingParser.parse(&parts) {
-          icingForecasts.append(icing)
-        }
-
-        var turbForecasts = [Turbulence]()
-        while let turbulence = try turbulenceParser.parse(&parts) {
-          turbForecasts.append(turbulence)
-        }
-
-        let altimeter = try altimeterParser.parseTAF(&parts)
-
-        let removedParts = parts.removedItems(from: originalParts)
+        var group = try parseGroupBody(&parts, period: period)
+        group.text = parts.removedItems(from: originalParts).joined(separator: " ")
         originalParts = Array(parts)
-        groups.append(
-          TAF.Group(
-            text: removedParts.joined(separator: " "),
-            period: period,
-            wind: wind,
-            visibility: visibility,
-            weather: weather,
-            conditions: conditions,
-            windshear: windshear,
-            windshearConditions: windshearConditions,
-            icing: icingForecasts,
-            turbulence: turbForecasts,
-            altimeter: altimeter,
-            remarks: [],
-            remarksString: nil
-          )
-        )
+        groups.append(group)
       } else if let temps = try temperatureParser.parse(&parts, date: refDateForRemarks) {
         if !pendingGroupRemarks.isEmpty {
           guard !groups.isEmpty else { throw Error.badFormat }
@@ -171,10 +134,27 @@ actor TAFParser {
       throw Error.invalidPeriod(coded)
     }
 
+    var group = try parseGroupBody(&parts, period: period)
+    group.text = coded
+    if !parts.isEmpty {
+      let date = zuluCal.dateComponents(in: zulu, from: Date())
+      (group.remarks, group.remarksString) = try RemarksParser.parse(
+        &parts,
+        using: RemarksParser.sharedParsers,
+        date: date,
+        lenientRemarks: true
+      )
+    }
+    return group
+  }
+
+  /// Parses the forecast elements that follow a group's period, without its text or remarks.
+  private static func parseGroupBody(
+    _ parts: inout [Substring],
+    period: TAF.Group.Period
+  ) throws(Error) -> TAF.Group {
     let wind = try WindParser.parse(&parts)
-    let visibility = try visibilityParser.parse(&parts)
-    let weather = try weatherParser.parse(&parts)
-    let conditions = try conditionsParser.parse(&parts)
+    let (visibility, weather, conditions) = try parseSky(&parts)
     let windshear = try windshearParser.parse(&parts)
     let windshearConditions = try parseWindshearConditions(&parts)
 
@@ -185,20 +165,8 @@ actor TAFParser {
 
     let altimeter = try altimeterParser.parseTAF(&parts)
 
-    var remarks = [RemarkEntry]()
-    var remarksString: String?
-    if !parts.isEmpty {
-      let date = zuluCal.dateComponents(in: zulu, from: Date())
-      (remarks, remarksString) = try RemarksParser.parse(
-        &parts,
-        using: RemarksParser.sharedParsers,
-        date: date,
-        lenientRemarks: true
-      )
-    }
-
     return TAF.Group(
-      text: coded,
+      text: nil,
       period: period,
       wind: wind,
       visibility: visibility,
@@ -209,8 +177,22 @@ actor TAFParser {
       icing: icing,
       turbulence: turbulence,
       altimeter: altimeter,
-      remarks: remarks,
-      remarksString: remarksString
+      remarks: [],
+      remarksString: nil
+    )
+  }
+
+  private static func parseSky(
+    _ parts: inout [Substring]
+  ) throws(Error) -> (Visibility?, [Weather]?, [Condition]) {
+    if parts.first == "CAVOK" {
+      parts.removeFirst()
+      return (.greaterThan(.meters(9999)), [], [.cavok])
+    }
+    return (
+      try visibilityParser.parse(&parts),
+      try weatherParser.parseForecast(&parts),
+      try conditionsParser.parse(&parts)
     )
   }
 

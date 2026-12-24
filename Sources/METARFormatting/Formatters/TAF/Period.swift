@@ -33,7 +33,14 @@ extension TAF.Group.Period {
           }
           return String(localized: "from <unknown>", comment: "TAF period (date)")
 
-        case .temporary(let interval):
+        case let .temporary(interval, probability):
+          if let probability {
+            return String(
+              localized:
+                "\(probability.rawValue, format: .percent) chance temporarily from \(interval.dateInterval.range, format: intervalFormat)",
+              comment: "TAF period (probability, date range)"
+            )
+          }
           return String(
             localized: "temporarily from \(interval.dateInterval.range, format: intervalFormat)",
             comment: "TAF period (date range)"
@@ -45,10 +52,10 @@ extension TAF.Group.Period {
             comment: "TAF period (date range)"
           )
 
-        case let .probability(chance, interval):
+        case let .probability(probability, interval):
           return String(
             localized:
-              "\(chance, format: .percent) chance from \(interval.dateInterval.range, format: intervalFormat)",
+              "\(probability.rawValue, format: .percent) chance from \(interval.dateInterval.range, format: intervalFormat)",
             comment: "TAF period (date range)"
           )
       }

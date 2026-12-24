@@ -250,8 +250,12 @@ struct DecodeTAF: AsyncParsableCommand {
     if let visibility = group.visibility {
       lprint("  Visibility: \(visibility, format: .visibility)")
     }
-    if let weathers = group.weather, !weathers.isEmpty {
-      lprint("  Weather: \(weathers, format: .list(memberStyle: .weather, type: .and))")
+    if let weathers = group.weather {
+      if weathers.isEmpty {
+        lprint("  Weather: no significant weather")
+      } else {
+        lprint("  Weather: \(weathers, format: .list(memberStyle: .weather, type: .and))")
+      }
     }
     if !group.conditions.isEmpty {
       lprint(

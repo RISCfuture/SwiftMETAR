@@ -65,9 +65,6 @@ final class VisibilityParser: WarmableParser, @unchecked Sendable {
   }
 
   private func parse(_ vizStr: String) throws(Error) -> Visibility? {
-    if vizStr == "CAVOK" {
-      return .greaterThan(.meters(9999))
-    }
     if vizStr == "10SM" {
       return .greaterThan(.statuteMiles(10))
     }

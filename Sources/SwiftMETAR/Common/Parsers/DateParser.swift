@@ -88,6 +88,9 @@ final class DayHourMinuteParser: WarmableParser, @unchecked Sendable {
 }
 
 class DayHourParser {
+  /// The longest a TAF is valid: 30 hours.
+  private static let longestPeriod: TimeInterval = 30 * 60 * 60
+
   private let dateRef = Reference<(UInt8, UInt8)>()
 
   lazy var rx = Regex {
@@ -105,6 +108,9 @@ class DayHourParser {
     }
   }
 
+  /// Resolves a day and hour within the month of `referenceDate`. A time that
+  /// falls before `afterDate` is taken to be in the next month if that makes for
+  /// a possible forecast period.
   func parse<T>(
     match: Regex<T>.Match,
     referenceDate: Date? = nil,
@@ -123,32 +129,30 @@ class DayHourParser {
         .init(timeZone: zulu, day: Int(day), hour: Int(hour)),
         within: .month,
         ofDate: referenceDate ?? Date()
-      )
+      ),
+      var date = zuluCal.date(from: components)
     else {
       throw Error.invalidDate(String(string))
     }
 
-    if addDay {
-      guard let day = zuluCal.date(from: components),
-        let nextDay = zuluCal.date(byAdding: .day, value: 1, to: day)
-      else {
-        throw Error.invalidDate(String(string))
-      }
-      return zuluCal.dateComponents(in: zulu, from: nextDay)
+    if addDay { date = try advance(date, byOne: .day, originalString: string) }
+    if let afterDate = afterDateComponents.flatMap(zuluCal.date(from:)), date < afterDate {
+      let nextMonth = try advance(date, byOne: .month, originalString: string)
+      if nextMonth.timeIntervalSince(afterDate) <= Self.longestPeriod { date = nextMonth }
     }
 
-    if let afterDateComponents,
-      let afterDate = zuluCal.date(from: afterDateComponents),
-      let day = zuluCal.date(from: components),
-      day < afterDate
-    {
-      guard let nextMonth = zuluCal.date(byAdding: .month, value: 1, to: day) else {
-        throw Error.invalidDate(String(string))
-      }
-      return zuluCal.dateComponents(in: zulu, from: nextMonth)
-    }
+    return zuluCal.dateComponents(in: zulu, from: date)
+  }
 
-    return components
+  private func advance(
+    _ date: Date,
+    byOne component: Calendar.Component,
+    originalString: String
+  ) throws(Error) -> Date {
+    guard let advanced = zuluCal.date(byAdding: component, value: 1, to: date) else {
+      throw Error.invalidDate(originalString)
+    }
+    return advanced
   }
 }
 

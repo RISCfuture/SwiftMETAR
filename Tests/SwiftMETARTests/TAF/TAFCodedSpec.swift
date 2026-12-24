@@ -56,7 +56,10 @@ struct TAFCodedTests {
     arguments: [
       "FM130200 05005KT P6SM SCT040",
       "TEMPO 1318/1320 4SM RA BR BKN020 OVC040",
-      "PROB30 0108/0112 3SM -TSRA BR OVC040CB"
+      "PROB30 0108/0112 3SM -TSRA BR OVC040CB",
+      "PROB40 TEMPO 1318/1324 0800 FZFG VV001",
+      "BECMG 1318/1320 24010KT CAVOK",
+      "TEMPO 1318/1320 9999 NSW"
     ]
   )
   func `decodes and re-encodes a group`(_ coded: String) throws {

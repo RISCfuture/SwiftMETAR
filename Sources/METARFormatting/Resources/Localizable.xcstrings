@@ -82,6 +82,17 @@
     "calm (rippled)" : {
       "comment" : "state of sea"
     },
+    "%@ chance temporarily from %@" : {
+      "comment" : "TAF period (probability, date range)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ chance temporarily from %2$@"
+          }
+        }
+      }
+    },
     "%@ (change: %@)" : {
       "comment" : "remark",
       "localizations" : {

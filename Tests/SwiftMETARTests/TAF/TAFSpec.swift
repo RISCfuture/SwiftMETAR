@@ -31,7 +31,7 @@ struct TAFTests {
         period: .range(.init(start: .this(day: 11, hour: 12)!, end: .this(day: 12, hour: 12)!)),
         wind: .direction(130, speed: .knots(12)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.broken(10_000)],
         windshear: .init(height: 2000, wind: .direction(350, speed: .knots(35))),
         windshearConditions: false,
@@ -61,7 +61,7 @@ struct TAFTests {
         period: .from(.this(day: 11, hour: 15, minute: 0)!),
         wind: .direction(160, speed: .knots(15), gust: .knots(25)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.scattered(4000), .broken(25_000)],
         windshear: nil,
         windshearConditions: false,
@@ -75,7 +75,7 @@ struct TAFTests {
         period: .from(.this(day: 12, hour: 0, minute: 0)!),
         wind: .direction(140, speed: .knots(12)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.broken(8000), .overcast(15_000)],
         windshear: nil,
         windshearConditions: false,
@@ -87,7 +87,7 @@ struct TAFTests {
       .init(
         text: "PROB30 1200/1204 3SM TSRA BKN030CB",
         period: .probability(
-          30,
+          .thirty,
           period: .init(start: .this(day: 12, hour: 0)!, end: .this(day: 12, hour: 4)!)
         ),
         wind: nil,
@@ -106,7 +106,7 @@ struct TAFTests {
         period: .from(.this(day: 12, hour: 4, minute: 0)!),
         wind: .direction(140, speed: .knots(8)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.scattered(4000), .overcast(8000)],
         windshear: nil,
         windshearConditions: false,
@@ -188,7 +188,7 @@ struct TAFTests {
         period: .from(.this(day: 13, hour: 18, minute: 0)!),
         wind: .variable(speed: .knots(3)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.scattered(2500), .broken(25_000)],
         windshear: nil,
         windshearConditions: false,
@@ -234,7 +234,7 @@ struct TAFTests {
         ),
         wind: nil,
         visibility: nil,
-        weather: [],
+        weather: nil,
         conditions: [.broken(2000, type: .cumulonimbus)],
         windshear: nil,
         windshearConditions: false,
@@ -274,7 +274,7 @@ struct TAFTests {
         period: .range(.init(start: .this(day: 11, hour: 18)!, end: .this(day: 12, hour: 18)!)),
         wind: .direction(190, speed: .knots(7)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.scattered(3000)],
         windshear: nil,
         windshearConditions: false,
@@ -290,7 +290,7 @@ struct TAFTests {
         ),
         wind: nil,
         visibility: nil,
-        weather: [],
+        weather: nil,
         conditions: [.broken(4000)],
         windshear: nil,
         windshearConditions: false,
@@ -318,7 +318,7 @@ struct TAFTests {
         period: .from(.this(day: 12, hour: 2, minute: 0)!),
         wind: .direction(140, speed: .knots(6)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.few(2500), .scattered(25_000)],
         windshear: nil,
         windshearConditions: false,
@@ -346,7 +346,7 @@ struct TAFTests {
         period: .from(.this(day: 12, hour: 15, minute: 0)!),
         wind: .direction(170, speed: .knots(7)),
         visibility: .greaterThan(.statuteMiles(6)),
-        weather: [],
+        weather: nil,
         conditions: [.scattered(2500)],
         windshear: nil,
         windshearConditions: false,
@@ -396,6 +396,34 @@ struct TAFTests {
           remarksString: nil
         )
     )
+  }
+
+  @Test
+  func `clears earlier weather with NSW and CAVOK`() async throws {
+    let forecast = try await TAF.from(
+      string: """
+        TAF EGLL 111100Z 1112/1212 20010KT 3000 RA BKN010 TEMPO 1114/1116 8000 NSW BECMG 1118/1122 \
+        CAVOK PROB30 TEMPO 1120/1122 4000 BR
+        """
+    )
+    func forecasted(atHour hour: Int) throws -> TAF.Group {
+      let date = try #require(DateComponents.this(day: 11, hour: hour)?.date)
+      return try #require(forecast.during(date))
+    }
+
+    let noWeather = try forecasted(atHour: 15)
+    #expect(noWeather.weather?.isEmpty == true)
+    #expect(noWeather.conditions == [.broken(1000)])
+
+    let CAVOK = try forecasted(atHour: 19)
+    #expect(CAVOK.weather?.isEmpty == true)
+    #expect(CAVOK.visibility == .greaterThan(.meters(9999)))
+    #expect(CAVOK.conditions == [.cavok])
+
+    let mist = try forecasted(atHour: 21)
+    #expect(mist.visibility == .equal(.meters(4000)))
+    #expect(mist.weather == [.init(intensity: .moderate, descriptor: nil, phenomena: [.mist])])
+    #expect(mist.conditions == [.noSignificantClouds])
   }
 
   @Test

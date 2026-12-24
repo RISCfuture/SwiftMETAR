@@ -20,6 +20,13 @@
   (`OVC009///`, previously a `nil` type).
 - **BREAKING:** A `////` visibility parses as `Visibility.notRecorded` instead of
   `nil`, and is written as `////` instead of `////SM`.
+- **BREAKING:** TAF probabilities are `TAF.Group.Period.Probability` (`.thirty` or
+  `.forty`) instead of `UInt8`, and `Period.temporary` has a second associated
+  value, `probability`. Other `PROB` values throw `invalidPeriod`.
+- **BREAKING:** `TAF.Group.weather` is `nil` when the group does not mention
+  weather, and empty for `NSW`, which `codedString` writes back.
+- **BREAKING:** `CAVOK` in a TAF is `conditions == [.cavok]`, as in a METAR, and is
+  written back as `CAVOK`. It is no longer accepted as a coded `Visibility`.
 
 ### Fixed
 
@@ -35,6 +42,15 @@
   `NCD` or `NSC`, are rejected; the groups before them used to be dropped.
 - `Visibility.codedString` writes `10SM`, `9999` and four-digit metres (`0800`),
   rather than `P10SM`, `P9999` and `800`.
+- TAFs with `PROB30 TEMPO` or `PROB40 TEMPO` groups parse instead of throwing
+  `invalidPeriod`.
+- `TAF.during(_:)` lets `NSW` and `CAVOK` clear earlier weather.
+- A TAF period that ends at midnight is written as hour 24 of the day before
+  (`2406/2424`), and one that ends at hour 24 in the next month (`3118/0124`)
+  parses instead of throwing `invalidPeriod`.
+- A TAF period that ends before it starts always throws `invalidPeriod`. Unless it
+  ended at hour 24, it used to be extended into the next month, so
+  `TEMPO 2321/2302` lasted 29 days.
 
 ## [5.1.1] - 2026-12-15
 

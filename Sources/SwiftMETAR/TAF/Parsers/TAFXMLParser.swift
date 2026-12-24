@@ -59,7 +59,8 @@ actor TAFXMLParser {
     )
 
     let visibility = try XMLParsing.buildVisibility(forecast.visibilityStatuteMi)
-    let weather = try XMLParsing.buildWeather(forecast.wxString)
+    let weather: [Weather]? =
+      if let wxString = forecast.wxString { try XMLParsing.buildWeather(wxString) } else { nil }
     let conditions = try XMLParsing.buildConditions(
       skyConditions: forecast.skyConditions,
       vertVisFt: forecast.vertVisFt
@@ -109,18 +110,30 @@ actor TAFXMLParser {
       case "FM":
         return .from(fromDate)
       case "TEMPO":
-        return .temporary(interval)
+        return .temporary(
+          interval,
+          probability: try forecast.probability.map(buildProbability(from:))
+        )
       case "BECMG":
         return .becoming(interval)
       case "PROB":
-        if let probStr = forecast.probability, let prob = UInt8(probStr) {
-          return .probability(prob, period: interval)
-        }
-        return .probability(30, period: interval)
+        return .probability(
+          try buildProbability(from: forecast.probability ?? ""),
+          period: interval
+        )
       default:
         // First group or absent indicator → range
         return .range(interval)
     }
+  }
+
+  private static func buildProbability(
+    from percentage: String
+  ) throws(Error) -> TAF.Group.Period.Probability {
+    guard
+      let probability = UInt8(percentage).flatMap(TAF.Group.Period.Probability.init(rawValue:))
+    else { throw Error.invalidPeriod("PROB\(percentage)") }
+    return probability
   }
 
   private static func buildWindshear(from forecast: ForecastEntry) -> Windshear? {

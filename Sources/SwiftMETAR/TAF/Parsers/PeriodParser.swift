@@ -6,7 +6,10 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
   private let rangeParser = RangePeriodParser()
   private lazy var temporaryParser = TemporaryPeriodParser(rangeParser: rangeParser)
   private lazy var becomingParser = BecomingPeriodParser(rangeParser: rangeParser)
-  private lazy var probabilityParser = ProbabilityPeriodParser(rangeParser: rangeParser)
+  private lazy var probabilityParser = ProbabilityPeriodParser(
+    rangeParser: rangeParser,
+    temporaryParser: temporaryParser
+  )
 
   // `rangeParser` comes last: it matches a bare period range, which several of the other
   // subparsers consume after their own prefix, so they must get first refusal.
@@ -178,7 +181,8 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
   private final class ProbabilityPeriodParser: Subparser {
     private let rangeParser: RangePeriodParser
-    private let probabilityRef = Reference<UInt8>()
+    private let temporaryParser: TemporaryPeriodParser
+    private let probabilityRef = Reference<TAF.Group.Period.Probability?>()
     private lazy var rx = LockedRegex(
       Regex {
         Anchor.startOfSubject
@@ -186,14 +190,15 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
         Capture(as: probabilityRef) {
           Repeat(.digit, count: 2)
         } transform: {
-          .init($0)!
+          UInt8($0).flatMap(TAF.Group.Period.Probability.init(rawValue:))
         }
         Anchor.endOfSubject
       }
     )
 
-    init(rangeParser: RangePeriodParser) {
+    init(rangeParser: RangePeriodParser, temporaryParser: TemporaryPeriodParser) {
       self.rangeParser = rangeParser
+      self.temporaryParser = temporaryParser
     }
 
     func warmUp() {
@@ -209,7 +214,14 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
       guard let match = try rx.wholeMatch(in: probStr) else { return nil }
       parts.removeFirst()
 
-      let probability = match[probabilityRef]
+      guard let probability = match[probabilityRef] else { throw Error.invalidPeriod(probStr) }
+      if case .temporary(let period, _) = try temporaryParser.parse(
+        &parts,
+        referenceDate: referenceDate
+      ) {
+        return .temporary(period, probability: probability)
+      }
+
       guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
       else {
         throw Error.invalidPeriod(parts.first.map(String.init) ?? probStr)
