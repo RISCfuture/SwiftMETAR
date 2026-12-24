@@ -46,6 +46,16 @@ struct WindTests {
   }
 
   @Test
+  func `parses gusting variable winds`() async throws {
+    let wind = try await METAR.from(
+      string: "METAR KOKC 011955Z AUTO VRB20G35KT 10SM CLR 18/16 A2992"
+    ).wind
+    #expect(wind == .variable(speed: .knots(20), gust: .knots(35)))
+    #expect(wind != .variable(speed: .knots(20)))
+    #expect(wind != .variable(speed: .knots(15), gust: .knots(35)))
+  }
+
+  @Test
   func `parses light variable winds with heading range`() async throws {
     let string =
       #"METAR KOKC 011955Z AUTO VRB03KT 030V150 3/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"#
@@ -93,6 +103,8 @@ struct WindTests {
     .direction(270, speed: .knots(20), gust: .knots(35)),
     .variable(speed: .knots(3)),
     .variable(speed: .knots(3), headingRange: (30, 150)),
+    .variable(speed: .knots(20), gust: .knots(35)),
+    .variable(speed: .knots(20), headingRange: (30, 150), gust: .knots(35)),
     .directionRange(210, headingRange: (180, 240), speed: .knots(10)),
     .direction(90, speed: .mps(5)),
     .direction(90, speed: .kph(15))

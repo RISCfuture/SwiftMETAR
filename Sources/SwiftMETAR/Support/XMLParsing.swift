@@ -37,7 +37,7 @@ enum XMLParsing {
     }
 
     if dir == nil || (dir == 0 && speed > 0) {
-      return .variable(speed: .knots(speed))
+      return .variable(speed: .knots(speed), gust: gust.map { .knots($0) })
     }
 
     if let dir {

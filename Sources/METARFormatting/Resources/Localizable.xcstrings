@@ -24,6 +24,17 @@
     "at %@" : {
       "comment" : "trend time"
     },
+    "%@–%@ at %@ gusting %@" : {
+      "comment" : "winds (heading–heading at speed gusting)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@–%2$@ at %3$@ gusting %4$@"
+          }
+        }
+      }
+    },
     "%@ (augmented)" : {
       "comment" : "observation type remark"
     },
@@ -386,6 +397,17 @@
     },
     "until %@" : {
       "comment" : "trend time"
+    },
+    "variable at %@ gusting %@" : {
+      "comment" : "winds (variable at speed gusting)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "variable at %1$@ gusting %2$@"
+          }
+        }
+      }
     },
     "very high" : {
       "comment" : "state of sea"

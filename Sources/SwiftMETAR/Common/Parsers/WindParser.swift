@@ -82,83 +82,53 @@ enum WindParser {
     guard let match = try rx.wholeMatch(in: dirAndSpeed) else { return nil }
     parts.removeFirst()
 
-    let speedValue = match[speedRef]
-    let speed: Wind.Speed =
-      switch match[unitRef] {
-        case "KT", "KTS": .knots(speedValue)
-        case "KPH": .kph(speedValue)
-        case "MPS": .mps(speedValue)
-        default: throw Error.invalidWinds(dirAndSpeed)
-      }
-
-    switch match[directionRef] {
-      case .variable:
-        guard let rangeSeq = parts.first else {
-          return .variable(speed: speed)
-        }
-        let range = try parseDirectionRange(&parts, rangeSeq: rangeSeq)
-        return .variable(speed: speed, headingRange: range)
-      case .heading(let heading):
-        let gustValue = match[gustRef]
-        var gust: Wind.Speed?
-        if let gustValue {
-          gust =
-            switch match[unitRef] {
-              case "KT", "KTS": .knots(gustValue)
-              case "KPH": .kph(gustValue)
-              case "MPS": .mps(gustValue)
-              default: throw Error.invalidWinds(dirAndSpeed)
-            }
-        }
-
-        guard let rangeSeq = parts.first else {
-          return .direction(heading, speed: speed, gust: gust)
-        }
-
-        if let range = try parseDirectionRange(&parts, rangeSeq: rangeSeq) {
-          return .directionRange(heading, headingRange: range, speed: speed, gust: gust)
-        }
-        return .direction(heading, speed: speed, gust: gust)
-    }
+    let range = try parseDirectionRange(&parts)
+    return try wind(from: match, headingRange: range, originalString: dirAndSpeed)
   }
 
   static func parse<T>(match: Regex<T>.Match, originalString: String) throws(Error) -> Wind {
-    let speedValue = match[speedRef]
-    let speed: Wind.Speed =
-      switch match[unitRef] {
-        case "KT", "KTS": .knots(speedValue)
-        case "KPH": .kph(speedValue)
-        case "MPS": .mps(speedValue)
-        default: throw Error.invalidWinds(originalString)
-      }
+    try wind(from: match, headingRange: nil, originalString: originalString)
+  }
+
+  private static func wind<T>(
+    from match: Regex<T>.Match,
+    headingRange: (UInt16, UInt16)?,
+    originalString: String
+  ) throws(Error) -> Wind {
+    let unit = match[unitRef]
+    let speed = try speed(match[speedRef], unit: unit, originalString: originalString)
+    var gust: Wind.Speed?
+    if let gustValue = match[gustRef] {
+      gust = try self.speed(gustValue, unit: unit, originalString: originalString)
+    }
 
     switch match[directionRef] {
       case .variable:
-        return .variable(speed: speed)
+        return .variable(speed: speed, headingRange: headingRange, gust: gust)
       case .heading(let heading):
-        let gustValue = match[gustRef]
-        var gust: Wind.Speed?
-        if let gustValue {
-          gust =
-            switch match[unitRef] {
-              case "KT", "KTS": .knots(gustValue)
-              case "KPH": .kph(gustValue)
-              case "MPS": .mps(gustValue)
-              default: throw Error.invalidWinds(originalString)
-            }
-        }
+        guard let headingRange else { return .direction(heading, speed: speed, gust: gust) }
+        return .directionRange(heading, headingRange: headingRange, speed: speed, gust: gust)
+    }
+  }
 
-        return .direction(heading, speed: speed, gust: gust)
+  private static func speed(
+    _ value: UInt16,
+    unit: Substring,
+    originalString: String
+  ) throws(Error) -> Wind.Speed {
+    switch unit {
+      case "KT", "KTS": .knots(value)
+      case "KPH": .kph(value)
+      case "MPS": .mps(value)
+      default: throw Error.invalidWinds(originalString)
     }
   }
 
   private static func parseDirectionRange(
-    _ parts: inout [String.SubSequence],
-    rangeSeq: String.SubSequence
+    _ parts: inout [String.SubSequence]
   ) throws(Error) -> (UInt16, UInt16)? {
-    let rangeStr = String(rangeSeq)
-
-    guard let variableMatch = try variableRx.wholeMatch(in: rangeStr),
+    guard let rangeStr = parts.first,
+      let variableMatch = try variableRx.wholeMatch(in: rangeStr),
       let dir1 = variableMatch[direction1Ref],
       let dir2 = variableMatch[direction2Ref]
     else { return nil }

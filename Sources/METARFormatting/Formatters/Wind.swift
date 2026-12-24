@@ -26,14 +26,28 @@ extension Wind {
       switch value {
         case .calm:
           return String(localized: "calm", comment: "winds")
-        case let .variable(speed, headingRange):
+        case let .variable(speed, headingRange, gust):
           if let headingRange {
             let heading1 = Measurement<UnitAngle>(value: Double(headingRange.0), unit: .degrees)
             let heading2 = Measurement<UnitAngle>(value: Double(headingRange.1), unit: .degrees)
+            if let gust {
+              return String(
+                localized:
+                  "\(heading1, format: directionFormat)–\(heading2, format: directionFormat) at \(speed.measurement, format: speedFormat) gusting \(gust.measurement, format: speedFormat)",
+                comment: "winds (heading–heading at speed gusting)"
+              )
+            }
             return String(
               localized:
                 "\(heading1, format: directionFormat)–\(heading2, format: directionFormat) at \(speed.measurement, format: speedFormat)",
               comment: "winds (heading–heading at speed)"
+            )
+          }
+          if let gust {
+            return String(
+              localized:
+                "variable at \(speed.measurement, format: speedFormat) gusting \(gust.measurement, format: speedFormat)",
+              comment: "winds (variable at speed gusting)"
             )
           }
           return String(

@@ -2,11 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING:** `Wind.variable` has a third associated value, `gust`.
+
 ### Fixed
 
 - The partial weather descriptor is coded `PR`, so `PRFG` (partial fog) parses as
   `Weather.Descriptor.partial` instead of failing the report. The nonexistent
   `PA` code is no longer accepted.
+- Gusts on variable winds (`VRB20G35KT`) are kept, written back by `codedString`
+  and formatted, including in aviationweather.gov XML.
+- Two variable winds without a heading range are only equal if their speeds are.
 
 ## [5.1.1] - 2026-12-15
 

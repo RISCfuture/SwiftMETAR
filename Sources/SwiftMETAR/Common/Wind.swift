@@ -11,8 +11,10 @@ public enum Wind: CodedRepresentable, Equatable, Sendable {
 
    - Parameter speed: The average wind speed.
    - Parameter headingRange: The range of headings the wind is coming from.
+   - Parameter gust: The highest wind speed, when wind speed varies
+                     significantly.
    */
-  case variable(speed: Speed, headingRange: (UInt16, UInt16)? = nil)
+  case variable(speed: Speed, headingRange: (UInt16, UInt16)? = nil, gust: Speed? = nil)
 
   /**
    Wind has a definite heading and speed.
@@ -44,15 +46,15 @@ public enum Wind: CodedRepresentable, Equatable, Sendable {
 
   /**
    The coded representation of these winds, e.g. `"03015KT"`, `"03015G25KT"`,
-   `"VRB02KT"`, or `"00000KT"` for calm. Direction ranges append the variable
+   `"VRB02KT"`, `"VRB20G35KT"`, or `"00000KT"` for calm. Direction ranges append the variable
    group as a second token, e.g. `"28025G37KT 250V310"`.
    */
   public var codedString: String {
     switch self {
       case .calm:
         return "00000KT"
-      case let .variable(speed, headingRange):
-        let base = "VRB\(speed.speedDigits)\(speed.unitCode)"
+      case let .variable(speed, headingRange, gust):
+        let base = "VRB\(Self.speedGroup(speed, gust: gust))\(speed.unitCode)"
         guard let headingRange else { return base }
         return "\(base) \(Self.heading(headingRange.0))V\(Self.heading(headingRange.1))"
       case let .direction(heading, speed, gust):
@@ -85,10 +87,10 @@ public enum Wind: CodedRepresentable, Equatable, Sendable {
       case .calm:
         if case .calm = rhs { return true }
         return false
-      case let .variable(lhsSpeed, lhsRange):
-        guard case let .variable(rhsSpeed, rhsRange) = rhs else { return false }
-        if lhsRange == nil && rhsRange == nil { return true }
-        return zipOptionals(lhsRange, rhsRange).map { $0 == $1 && lhsSpeed == rhsSpeed } ?? false
+      case let .variable(lhsSpeed, lhsRange, lhsGust):
+        guard case let .variable(rhsSpeed, rhsRange, rhsGust) = rhs else { return false }
+        return lhsRange?.0 == rhsRange?.0 && lhsRange?.1 == rhsRange?.1 && lhsSpeed == rhsSpeed
+          && lhsGust == rhsGust
       case let .direction(lhsHeading, lhsSpeed, lhsGust):
         guard case let .direction(rhsHeading, rhsSpeed, rhsGust) = rhs else { return false }
         return lhsHeading == rhsHeading && lhsSpeed == rhsSpeed && lhsGust == rhsGust
