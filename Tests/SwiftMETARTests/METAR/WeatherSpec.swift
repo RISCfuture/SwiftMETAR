@@ -185,6 +185,9 @@ struct WeatherTests {
       Weather(intensity: .vicinity, descriptor: .blowing, phenomena: [.sand]).codedString
         == "VCBLSA"
     )
+    #expect(
+      Weather(intensity: .moderate, descriptor: .partial, phenomena: [.fog]).codedString == "PRFG"
+    )
   }
 
   @Test(arguments: [
@@ -196,6 +199,7 @@ struct WeatherTests {
     Weather(intensity: .light, descriptor: .freezing, phenomena: [.rain]),
     Weather(intensity: .moderate, descriptor: nil, phenomena: [.rain, .snow]),
     Weather(intensity: .vicinity, descriptor: .blowing, phenomena: [.sand]),
+    Weather(intensity: .moderate, descriptor: .partial, phenomena: [.fog]),
     Weather(intensity: .moderate, descriptor: .thunderstorms, phenomena: [.rain, .hail])
   ])
   func `round trips coded string`(_ weather: Weather) throws {

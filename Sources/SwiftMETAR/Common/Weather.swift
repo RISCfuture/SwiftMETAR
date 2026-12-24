@@ -74,7 +74,7 @@ public struct Weather: Equatable, Sendable {
     case shallow = "MI"
 
     /// Phenomenon is only occurring over a part of the observation area.
-    case partial = "PA"
+    case partial = "PR"
 
     /// Phenomenon does not occur continuously throughout the observation
     /// area.

@@ -1,5 +1,13 @@
 # Change Log
 
+## [Unreleased]
+
+### Fixed
+
+- The partial weather descriptor is coded `PR`, so `PRFG` (partial fog) parses as
+  `Weather.Descriptor.partial` instead of failing the report. The nonexistent
+  `PA` code is no longer accepted.
+
 ## [5.1.1] - 2026-12-15
 
 ### Fixed
