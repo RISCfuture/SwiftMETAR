@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [6.0.0] - 2026-12-24
 
 METARs and TAFs are parsed strictly, under the FAA, ICAO or Canadian standard that
 the caller names.
