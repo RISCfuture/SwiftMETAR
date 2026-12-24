@@ -159,7 +159,7 @@ struct ConditionsTests {
       string: "METAR EDFM 132320Z AUTO 22004KT 190V250 9999 // FEW045/// OVC051/// 08/04 Q1021"
     )
     #expect(multiple.conditions == [.few(4500, type: nil), .overcast(5100, type: nil)])
-    #expect(multiple.weather?.isEmpty == true)
+    #expect(multiple.weather == nil)
   }
 
   @Test(
@@ -190,7 +190,7 @@ struct ConditionsTests {
       string: "METAR EHJR 132325Z AUTO 27021KT //// // ///////// 10/07 Q1017"
     )
     #expect(metar.visibility == nil)
-    #expect(metar.weather?.isEmpty == true)
+    #expect(metar.weather == nil)
     #expect(metar.conditions.isEmpty)
     #expect(metar.temperature == 10)
   }
@@ -200,7 +200,7 @@ struct ConditionsTests {
     let metar = try await METAR.from(
       string: "METAR ETNH 132320Z AUTO 25003KT 9999 // ////// 00/00 Q1015"
     )
-    #expect(metar.weather?.isEmpty == true)
+    #expect(metar.weather == nil)
     #expect(metar.conditions.isEmpty)
     #expect(metar.altimeter == .hPa(1015))
   }

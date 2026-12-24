@@ -367,6 +367,9 @@
     "sea surface not observed" : {
       "comment" : "sea surface conditions"
     },
+    "showers in the vicinity" : {
+      "comment" : "weather phenomena"
+    },
     "significant wave height %@" : {
       "comment" : "sea surface conditions"
     },

@@ -6,18 +6,26 @@ extension Weather {
   /// Formatter for `Weather`
   public struct FormatStyle: Foundation.FormatStyle, Sendable {
     public func format(_ value: Weather) -> String {
+      guard let dominantPhenomenon = value.phenomena.first else {
+        return String(localized: "showers in the vicinity", comment: "weather phenomena")
+      }
+
+      return format(value, dominantPhenomenon: dominantPhenomenon)
+    }
+
+    private func format(_ value: Weather, dominantPhenomenon: Weather.Phenomenon) -> String {
       if value.intensity == .moderate || value.intensity == .vicinity {
         if let descriptor = value.descriptor {
           if value.intensity.isVicinity {
             String(
               localized:
-                "\(descriptor, format: .descriptor(phenomenon: value.phenomena.first!)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and)) in the vicinity",
+                "\(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and)) in the vicinity",
               comment: "weather phenomena (descriptor, phenomena)"
             )
           } else {
             String(
               localized:
-                "\(descriptor, format: .descriptor(phenomenon: value.phenomena.first!)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
+                "\(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
               comment: "weather phenomena (descriptor, phenomena)"
             )
           }
@@ -37,13 +45,13 @@ extension Weather {
           if value.intensity.isVicinity {
             String(
               localized:
-                "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: value.phenomena.first!)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and)) in the vicinity",
+                "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and)) in the vicinity",
               comment: "weather phenomena (intensity, descriptor, phenomena)"
             )
           } else {
             String(
               localized:
-                "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: value.phenomena.first!)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
+                "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
               comment: "weather phenomena (intensity, descriptor, phenomena)"
             )
           }

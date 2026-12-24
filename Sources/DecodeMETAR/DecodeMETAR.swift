@@ -232,8 +232,12 @@ struct DecodeMETAR: AsyncParsableCommand {
     for visibility in metar.runwayVisibility {
       lprint("RVR: \(visibility, format: .visibility)")
     }
-    if let weathers = metar.weather, !weathers.isEmpty {
-      lprint("Weather: \(weathers, format: .list(memberStyle: .weather, type: .and))")
+    if let weathers = metar.weather {
+      if !weathers.isEmpty {
+        lprint("Weather: \(weathers, format: .list(memberStyle: .weather, type: .and))")
+      }
+    } else {
+      lprint("Weather: not observed")
     }
     if !metar.conditions.isEmpty {
       lprint("Conditions: \(metar.conditions, format: .list(memberStyle: .condition, type: .and))")

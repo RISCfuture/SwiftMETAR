@@ -147,6 +147,21 @@ struct WeatherTests {
   }
 
   @Test
+  func `keeps the reported order of phenomena`() async throws {
+    let metar = try await METAR.from(
+      string: "METAR KOKC 011955Z 22015KT 3SM -SNRA OVC010 01/00 A2992"
+    )
+    #expect(metar.weather == [.init(intensity: .light, descriptor: nil, phenomena: [.snow, .rain])])
+  }
+
+  @Test(arguments: ["RA // OVC010", "RA NSW OVC010"])
+  func `rejects weather followed by an absence of weather`(_ groups: String) async {
+    await #expect(throws: Error.self) {
+      try await METAR.from(string: "METAR KOKC 011955Z 22015KT 3SM \(groups) 01/00 A2992")
+    }
+  }
+
+  @Test
   func `parses missing weather`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 3/4SM R17L/2600FT M OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
@@ -172,14 +187,12 @@ struct WeatherTests {
     #expect(
       Weather(intensity: .light, descriptor: .freezing, phenomena: [.rain]).codedString == "-FZRA"
     )
-    // Phenomena are emitted in Phenomenon declaration order regardless of set order.
     #expect(
       Weather(intensity: .moderate, descriptor: nil, phenomena: [.snow, .rain]).codedString
-        == "RASN"
+        == "SNRA"
     )
     #expect(
-      Weather(intensity: .moderate, descriptor: .thunderstorms, phenomena: [.hail, .rain])
-        .codedString == "TSRAGR"
+      Weather(intensity: .vicinity, descriptor: .showering, phenomena: []).codedString == "VCSH"
     )
     #expect(
       Weather(intensity: .vicinity, descriptor: .blowing, phenomena: [.sand]).codedString
@@ -198,6 +211,8 @@ struct WeatherTests {
     Weather(intensity: .heavy, descriptor: .thunderstorms, phenomena: [.rain]),
     Weather(intensity: .light, descriptor: .freezing, phenomena: [.rain]),
     Weather(intensity: .moderate, descriptor: nil, phenomena: [.rain, .snow]),
+    Weather(intensity: .light, descriptor: .showering, phenomena: [.snow, .rain]),
+    Weather(intensity: .vicinity, descriptor: .showering, phenomena: []),
     Weather(intensity: .vicinity, descriptor: .blowing, phenomena: [.sand]),
     Weather(intensity: .moderate, descriptor: .partial, phenomena: [.fog]),
     Weather(intensity: .moderate, descriptor: .thunderstorms, phenomena: [.rain, .hail])

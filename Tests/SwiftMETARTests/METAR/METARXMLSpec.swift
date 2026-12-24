@@ -362,8 +362,8 @@ struct METARXMLTests {
     #expect(metar.weather != nil)
     #expect(metar.weather?.count == 2)
     #expect(metar.weather?[0].intensity == .light)
-    #expect(metar.weather?[0].phenomena == Set([.rain]))
-    #expect(metar.weather?[1].phenomena == Set([.mist]))
+    #expect(metar.weather?[0].phenomena == [.rain])
+    #expect(metar.weather?[1].phenomena == [.mist])
 
     #expect(metar.conditions.count == 2)
     #expect(metar.conditions[0] == .broken(1500))

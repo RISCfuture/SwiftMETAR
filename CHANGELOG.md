@@ -5,6 +5,12 @@
 ### Changed
 
 - **BREAKING:** `Wind.variable` has a third associated value, `gust`.
+- **BREAKING:** `Weather.phenomena` is an array in reported order, dominant type
+  first, instead of a set. `-SNRA` and `-RASN` are different values, and each is
+  written back as it was reported.
+- **BREAKING:** `METAR.weather` is `nil` for weather that could not be observed
+  (`//`), which `codedString` writes back, and empty when no weather was
+  reported.
 
 ### Fixed
 
@@ -14,6 +20,10 @@
 - Gusts on variable winds (`VRB20G35KT`) are kept, written back by `codedString`
   and formatted, including in aviationweather.gov XML.
 - Two variable winds without a heading range are only equal if their speeds are.
+- `VCSH` parses as showers in the vicinity with no `phenomena`, rather than as
+  showers of rain, and is written back as `VCSH`.
+- Weather followed by `//` or `NSW` is rejected; the weather before it used to be
+  dropped.
 
 ## [5.1.1] - 2026-12-15
 

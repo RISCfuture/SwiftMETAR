@@ -39,8 +39,8 @@ public struct METAR: Sendable {
   /// Any runway visibilities recorded.
   public let runwayVisibility: [RunwayVisibility]
 
-  /// Any observed weather phenomena. An empty array means no weather
-  /// phenomena exists; `nil` means no data was provided.
+  /// Any observed weather phenomena. An empty array means no weather was
+  /// reported; `nil` means the weather could not be observed (`//`).
   public let weather: [Weather]?
 
   /// Any observed cloud layers, or other sky conditions.

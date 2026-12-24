@@ -89,7 +89,7 @@ final class TrendParser: WarmableParser, @unchecked Sendable {
       (visibility, weather, conditions) = (.greaterThan(.meters(9999)), [], [.cavok])
     } else {
       visibility = try visibilityParser.parse(&parts)
-      weather = try parseWeather(&parts)
+      weather = try weatherParser.parseForecast(&parts)
       conditions = try conditionsParser.parse(&parts)
     }
 
@@ -103,14 +103,6 @@ final class TrendParser: WarmableParser, @unchecked Sendable {
       conditions: conditions,
       colorState: .parse(&parts)
     )
-  }
-
-  /// Parses weather, distinguishing a missing weather group (`nil`) from an
-  /// explicit lack of weather (`[]`).
-  private func parseWeather(_ parts: inout [Substring]) throws(Error) -> [Weather]? {
-    let remaining = parts.count
-    let weather = try weatherParser.parse(&parts)
-    return parts.count == remaining ? nil : weather
   }
 
   private func parseTime(

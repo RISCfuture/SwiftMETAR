@@ -33,8 +33,10 @@ public struct Weather: Equatable, Sendable {
   /// Any qualifier applied to the phenomena.
   public let descriptor: Descriptor?
 
-  /// The phenomena observed.
-  public let phenomena: Set<Phenomenon>
+  /// The phenomena observed, in reported order: the dominant type of
+  /// precipitation comes first. Empty only for showers in the vicinity
+  /// (`VCSH`), whose type of precipitation is not reported.
+  public let phenomena: [Phenomenon]
 
   /// Returns true if this instance is reporting tornadic activity (funnel
   /// cloud with an intensity of heavy).
@@ -179,22 +181,12 @@ public struct Weather: Equatable, Sendable {
 extension Weather: CodedRepresentable {
 
   /**
-   The canonical coded representation of this weather group, e.g. `"+SHRA"`,
-   `"-RA"`, `"VCTS"`, or `"BR"`.
-
-   Components are emitted in FMH-1 order: intensity, then descriptor, then
-   phenomena. Because ``phenomena`` is an unordered set, the phenomena are
-   emitted in ``Phenomenon`` declaration order, which matches the canonical
-   FMH-1 ordering. A value whose phenomena were originally coded out of that
-   order therefore round-trips into the canonical order (e.g. `"GRRA"` becomes
-   `"RAGR"`).
+   The coded representation of this weather group, e.g. `"+SHRA"`, `"-SNRA"`,
+   `"VCSH"`, or `"BR"`: the intensity, then the descriptor, then the phenomena
+   in order.
    */
   public var codedString: String {
-    let phenomenaCode =
-      Phenomenon.allCases
-      .filter { phenomena.contains($0) }
-      .map(\.rawValue)
-      .joined()
+    let phenomenaCode = phenomena.map(\.rawValue).joined()
     return "\(intensity.rawValue)\(descriptor?.rawValue ?? "")\(phenomenaCode)"
   }
 

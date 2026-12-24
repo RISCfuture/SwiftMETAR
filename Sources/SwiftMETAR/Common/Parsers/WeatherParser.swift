@@ -25,55 +25,53 @@ final class WeatherParser: WarmableParser, @unchecked Sendable {
       Anchor.endOfSubject
     }
   )
-  private static let noRecordedWx = LockedRegex(
+  private static let notObservedRx = LockedRegex(
     Regex {
       Anchor.startOfSubject
       Repeat("/", 2...5)
       Anchor.endOfSubject
     }
   )
+  private static let noSignificantWeather = "NSW"
+  private static let vicinityShowers = "VCSH"
 
-  func parse(_ parts: inout [String.SubSequence]) throws(Error) -> [Weather]? {
-    var weather = [Weather]()
-
-    while true {
-      if parts.isEmpty { return weather }
-      let weatherStr = String(parts[0])
-
-      if weatherStr == "NSW" {
-        parts.removeFirst()
-        return []
-      }
-      if weatherStr == "VCSH" {  // not technically correct but sometimes coded
-        weather.append(.init(intensity: .vicinity, descriptor: .showering, phenomena: [.rain]))
-        parts.removeFirst()
-        continue
-      }
-      if try Self.noRecordedWx.wholeMatch(in: weatherStr) != nil {
-        parts.removeFirst()
-        return []
-      }
-
-      if let match = try Self.weatherRx.wholeMatch(in: weatherStr) {
-        parts.removeFirst()
-
-        let intensity = match[Self.intensityRef]
-        let descriptor = match[Self.descriptorRef]
-
-        var phenomena = Set<Weather.Phenomenon>()
-        for code in String(match[Self.phenomenaRef]).partition(by: 2) {
-          guard let phenomenon = Weather.Phenomenon(rawValue: code) else {
-            throw Error.invalidWeather(weatherStr)
-          }
-          phenomena.insert(phenomenon)
-        }
-
-        weather.append(
-          Weather(intensity: intensity, descriptor: descriptor, phenomena: phenomena)
-        )
-      } else {
-        return weather
-      }
+  private static func parseGroup(_ token: Substring) throws(Error) -> Weather? {
+    if token == vicinityShowers {
+      return Weather(intensity: .vicinity, descriptor: .showering, phenomena: [])
     }
+    guard let match = try weatherRx.wholeMatch(in: token) else { return nil }
+
+    return Weather(
+      intensity: match[intensityRef],
+      descriptor: match[descriptorRef],
+      phenomena: String(match[phenomenaRef]).partition(by: 2)
+        .compactMap(Weather.Phenomenon.init(rawValue:))
+    )
+  }
+
+  /// Parses the observed weather at the front of `parts`. Returns an empty array
+  /// if there is none, and `nil` if the weather could not be observed (`//`).
+  func parse(_ parts: inout [String.SubSequence]) throws(Error) -> [Weather]? {
+    if let token = parts.first, try Self.notObservedRx.matches(token) {
+      parts.removeFirst()
+      return nil
+    }
+    return try parseForecast(&parts) ?? []
+  }
+
+  /// Parses the forecast weather at the front of `parts`. Returns an empty array
+  /// for no significant weather (`NSW`), and `nil` if there is no weather group.
+  func parseForecast(_ parts: inout [String.SubSequence]) throws(Error) -> [Weather]? {
+    if let token = parts.first, token == Self.noSignificantWeather {
+      parts.removeFirst()
+      return []
+    }
+
+    var weather = [Weather]()
+    while let token = parts.first, let group = try Self.parseGroup(token) {
+      parts.removeFirst()
+      weather.append(group)
+    }
+    return weather.isEmpty ? nil : weather
   }
 }

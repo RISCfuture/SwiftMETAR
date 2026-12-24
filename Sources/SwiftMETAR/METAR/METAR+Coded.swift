@@ -1,6 +1,7 @@
 import Foundation
 
 extension METAR: CodedRepresentable {
+  private static let weatherNotObserved = "//"
 
   /**
    The canonical coded representation of this observation, e.g.
@@ -23,7 +24,7 @@ extension METAR: CodedRepresentable {
     } else {
       if let visibility { tokens.append(visibility.codedString) }
       tokens.append(contentsOf: runwayVisibility.map(\.codedString))
-      if let weather { tokens.append(contentsOf: weather.map(\.codedString)) }
+      tokens.append(contentsOf: weather?.map(\.codedString) ?? [Self.weatherNotObserved])
       tokens.append(contentsOf: conditions.map(\.codedString))
     }
 
