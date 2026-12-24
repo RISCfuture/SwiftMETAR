@@ -96,7 +96,7 @@ final class WindsAloftHeaderParser: WarmableParser, @unchecked Sendable {
     let issuingOffice = String(wmoMatch[issuingOfficeRef])
     let issuanceDate = try dayHourMinuteParser.parse(
       match: wmoMatch,
-      referenceDate: referenceDate,
+      in: .sameMonth(as: referenceDate ?? Date()),
       originalString: wmoLine
     )
 
@@ -120,7 +120,7 @@ final class WindsAloftHeaderParser: WarmableParser, @unchecked Sendable {
     }
     let basedOn = try dayHourMinuteParser.parse(
       match: basedOnMatch,
-      referenceDate: referenceDate,
+      in: .nearest(to: issuanceDate.date ?? Date()),
       originalString: basedOnLine
     )
 
@@ -132,7 +132,7 @@ final class WindsAloftHeaderParser: WarmableParser, @unchecked Sendable {
     }
     let validAt = try dayHourMinuteParser.parse(
       match: validMatch,
-      referenceDate: referenceDate,
+      in: .nearest(to: issuanceDate.date ?? Date()),
       originalString: validLine
     )
     let usePeriod = try hourMinutePeriodParser.parse(

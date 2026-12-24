@@ -10,7 +10,7 @@ struct TrendTests {
   )!
 
   private func trends(_ string: String) async throws -> [METAR.Trend] {
-    try await METAR.from(string: string, on: Self.referenceDate).trends
+    try await METAR.from(string: string, on: Self.referenceDate, as: .icao).trends
   }
 
   private func forecast(_ trend: METAR.Trend) throws -> METAR.Trend.Forecast {
@@ -28,7 +28,8 @@ struct TrendTests {
   @Test
   func `parses NOSIG as a trend instead of a remark`() async throws {
     let metar = try await METAR.from(
-      string: "METAR LFKB 132330Z AUTO 21006KT 190V250 CAVOK 10/05 Q1018 NOSIG"
+      string: "METAR LFKB 132330Z AUTO 21006KT 190V250 CAVOK 10/05 Q1018 NOSIG",
+      as: .icao
     )
 
     #expect(metar.trends == [.noSignificantChange])
@@ -97,7 +98,7 @@ struct TrendTests {
   func `resolves change times onto the observation day`() async throws {
     let string =
       "METAR LTCG 132320Z 31021KT 9999 -SHRA SCT011 BKN025 08/06 Q1021 TEMPO FM0000 3500 SHRA BR BKN006 BKN025 RMK RWY29 28024KT"
-    let metar = try await METAR.from(string: string, on: Self.referenceDate)
+    let metar = try await METAR.from(string: string, on: Self.referenceDate, as: .icao)
 
     let forecast = try forecast(try #require(metar.trends.first))
     #expect(clock(forecast.from) == [14, 0, 0])
@@ -121,29 +122,26 @@ struct TrendTests {
 
     #expect(clock(forecast.until) == [14, 0, 0])
     #expect(forecast.weather?.isEmpty == true)
+    #expect(METAR.Trend.becoming(forecast).codedString == "BECMG TL2400 9999 NSW")
   }
 
-  @Test
-  func `parses color states in the body and in change groups`() async throws {
-    let metar = try await METAR.from(
-      string: "METAR EGXX 132320Z 20006KT 9999 NCD 08/06 Q1021 BLU BECMG WHT",
-      on: Self.referenceDate
-    )
-
-    #expect(metar.colorState == .init(color: .blue, isBlack: false))
-    #expect(
-      try forecast(#require(metar.trends.first)).colorState == .init(color: .white, isBlack: false)
-    )
-  }
-
-  @Test
-  func `ignores the color state after NOSIG`() async throws {
-    let metar = try await METAR.from(
-      string: "METAR EGXX 132320Z 20006KT 9999 NCD 08/06 Q1021 BLACKGRN NOSIG BLU"
-    )
-
-    #expect(metar.colorState == .init(color: .green, isBlack: true))
-    #expect(metar.trends == [.noSignificantChange])
+  @Test(
+    arguments: [
+      ("BECMG", .unexpectedGroup("BECMG")),
+      ("TEMPO NOSIG", .unexpectedGroup("NOSIG")),
+      ("NOSIG BECMG BKN003", .unexpectedGroup("BECMG")),
+      ("BECMG BKN003 NOSIG", .unexpectedGroup("NOSIG")),
+      ("BECMG AT0100 TL0200 BKN003", .unexpectedGroup("TL0200")),
+      ("BECMG BKN003 0500", .unexpectedGroup("0500")),
+      ("BECMG TL0000 BKN003", .unexpectedGroup("TL0000")),
+      ("TEMPO VRB05KT", .unexpectedGroup("VRB05KT")),
+      ("NOSIG BLU", .unexpectedGroup("BLU"))
+    ] as [(String, Error)]
+  )
+  func `rejects incomplete and misplaced trends`(_ trend: String, _ error: Error) async {
+    await #expect(throws: error) {
+      try await METAR.from(string: "METAR EGXX 132320Z 9999 08/06 Q1021 \(trend)", as: .icao)
+    }
   }
 
   private enum Failure: Swift.Error {

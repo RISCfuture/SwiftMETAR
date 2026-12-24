@@ -10,7 +10,7 @@ final class SnowDepthParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "4/"
       Capture(as: depthRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)!
       }

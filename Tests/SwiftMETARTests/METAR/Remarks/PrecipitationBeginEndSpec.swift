@@ -9,7 +9,7 @@ struct PrecipitationBeginEndTests {
   func `parses an RAB05E30SNB20E55 remark`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 RAB05E30SNB20E55"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     let rainBegin = Date().this(day: 1, hour: 19, minute: 5)!
     let rainEnd = Date().this(day: 1, hour: 19, minute: 30)!
@@ -32,7 +32,7 @@ struct PrecipitationBeginEndTests {
   func `parses an SHRAB05E30SHSNB20E55 remark`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 SHRAB05E30SHSNB20E55"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     let rainBegin = Date().this(day: 1, hour: 19, minute: 5)!
     let rainEnd = Date().this(day: 1, hour: 19, minute: 30)!
@@ -55,7 +55,7 @@ struct PrecipitationBeginEndTests {
   func `parses an RAB0456E09B26 remark`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 RAB0456E09B26"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     let rainBegin1 = Date().this(day: 1, hour: 4, minute: 56)!
     let rainEnd = Date().this(day: 1, hour: 19, minute: 9)!

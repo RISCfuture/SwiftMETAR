@@ -27,10 +27,10 @@ final class TornadicActivityParser: RemarkParser, @unchecked Sendable {
       }
       timeParser.hourOptionalRx
       " "
-      Capture(as: distanceRef) {
-        OneOrMore(.digit)
+      TryCapture(as: distanceRef) {
+        OneOrMore(.ASCIIDigit)
       } transform: {
-        .init($0)!
+        UInt($0)
       }
       " "
       directionParser.rx

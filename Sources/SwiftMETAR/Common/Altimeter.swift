@@ -42,7 +42,7 @@ public enum Altimeter: CodedRepresentable, Comparable, Sendable {
    */
   public init(coded: String) throws(Error) {
     var parts = coded.split(whereSeparator: \.isWhitespace)
-    guard let altimeter = try AltimeterParser().parseMETAR(&parts), parts.isEmpty else {
+    guard let altimeter = try AltimeterParser.shared.parseMETAR(&parts), parts.isEmpty else {
       throw Error.invalidAltimeter(coded)
     }
     self = altimeter

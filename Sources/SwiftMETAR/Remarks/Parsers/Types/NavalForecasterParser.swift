@@ -16,10 +16,10 @@ final class NavalForecasterParser: RemarkParser, @unchecked Sendable {
       } transform: {
         .init(rawValue: String($0))!
       }
-      Capture(as: forecasterRef) {
-        OneOrMore(.digit)
+      TryCapture(as: forecasterRef) {
+        OneOrMore(.ASCIIDigit)
       } transform: {
-        .init($0)!
+        UInt($0)
       }
       Anchor.wordBoundary
     }

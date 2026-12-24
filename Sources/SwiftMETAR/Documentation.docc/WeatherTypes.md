@@ -10,4 +10,5 @@
 - ``Altimeter``
 - ``Condition``
 - ``Visibility``
+- ``DirectionalVisibility``
 - ``Wind``

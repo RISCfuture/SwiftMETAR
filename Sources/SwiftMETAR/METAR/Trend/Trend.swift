@@ -43,9 +43,6 @@ extension METAR {
 
       /// The forecast cloud layers, or other sky conditions.
       public let conditions: [Condition]
-
-      /// The forecast color state.
-      public let colorState: ColorState?
     }
   }
 }

@@ -17,7 +17,7 @@ final class PeriodicIceAccretionAmountParser: RemarkParser, @unchecked Sendable 
         .init($0)!
       }
       Capture(as: amountRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! / 100.0
       }

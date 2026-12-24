@@ -9,7 +9,6 @@ extension METAR.Observer {
       switch value {
         case .human: String(localized: "human observer", comment: "METAR observer type")
         case .automated: String(localized: "automated observer", comment: "METAR observer type")
-        default: String(localized: "corrected issuance", comment: "METAR observer type")
       }
     }
   }

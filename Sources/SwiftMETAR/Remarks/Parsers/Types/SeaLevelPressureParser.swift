@@ -17,7 +17,7 @@ final class SeaLevelPressureParser: RemarkParser, @unchecked Sendable {
       "SLP"
       ChoiceOf {
         Capture(as: pressureRef) {
-          Repeat(.digit, count: 3)
+          Repeat(.ASCIIDigit, count: 3)
         } transform: {
           .init($0)
         }

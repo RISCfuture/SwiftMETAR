@@ -43,6 +43,24 @@
     "METAR or TAF format is incorrect." : {
       "comment" : "failure reason"
     },
+    "Missing altimeter setting." : {
+      "comment" : "failure reason"
+    },
+    "Missing clouds." : {
+      "comment" : "failure reason"
+    },
+    "Missing temperature and dewpoint." : {
+      "comment" : "failure reason"
+    },
+    "Missing visibility." : {
+      "comment" : "failure reason"
+    },
+    "Missing wind." : {
+      "comment" : "failure reason"
+    },
+    "Unexpected group ‘%@’." : {
+      "comment" : "failure reason"
+    },
     "Verify the format of the METAR or TAF string." : {
       "comment" : "recovery suggestion"
     }

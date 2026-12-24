@@ -20,9 +20,13 @@ extension METAR.RunwayState {
         value.runwayID.map {
           String(localized: "runway \($0)", comment: "runway state location")
         } ?? String(localized: "all runways", comment: "runway state location")
-      let details = details(of: value.condition).formatted(.list(type: .and))
+      let details = details(of: value.condition)
+      let description =
+        details.isEmpty
+        ? String(localized: "condition not observed", comment: "runway state")
+        : details.formatted(.list(type: .and))
       return String(
-        localized: "\(location): \(details)",
+        localized: "\(location): \(description)",
         comment: "runway state (location, details)"
       )
     }

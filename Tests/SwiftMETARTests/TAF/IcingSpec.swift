@@ -13,7 +13,7 @@ struct IcingConditionsTests {
           BECMG 2614/2615 29008KT 3200 -RA OVC030 620304 610909 QNH2958INS
           BECMG 2614/2615 30008KT 9999 SKC QNH2950INS
       """
-    let forecast = try await TAF.from(string: string)
+    let forecast = try await TAF.from(string: string, as: .faa)
     #expect(forecast.groups[0].icing.isEmpty)
     #expect(
       forecast.groups[1].icing == [

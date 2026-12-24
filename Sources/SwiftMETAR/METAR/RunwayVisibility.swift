@@ -34,68 +34,44 @@ extension RunwayVisibility {
 }
 
 extension RunwayVisibility: CodedRepresentable {
+  private static let feetUnit = "FT"
 
   /**
    The coded representation of this runway visual range. Metric values use the
    ICAO form of four zero-padded digits without a unit, e.g. `"R17L/0800"`,
    `"R10/M0050"` (less than), or `"R14L/P2000"` (greater than), followed by the
-   tendency letter if there is one, e.g. `"R12/1100U"`. Values in feet keep their
-   unit, e.g. `"R17L/2600FT"`, `"R01L/M600FT"`, or `"R27/P6000FT"`.
+   tendency letter if there is one, e.g. `"R12/1100U"`, or four slashes if the
+   value could not be observed. Values in feet use the US and Canadian form, with
+   a unit and a slash before the tendency, e.g. `"R17L/2600FT"` or
+   `"R12/P6000FT/U"`.
 
-   A variable range joins its two bounds with `V`, with the shared unit (feet
-   only) written once after the high bound, e.g. `"R24/0600V1000"` or
-   `"R01L/600V1000FT"`. Each bound may carry its own `M` (less than) or `P`
-   (greater than) prefix, e.g. `"R06/M0600VP1200"`.
+   A variable range, which is only reported in feet, joins its two bounds with
+   `V`, e.g. `"R01L/0600V1000FT"`. Each bound may carry its own `M` (less than) or
+   `P` (greater than) prefix, e.g. `"R06/M0600VP6000FT"`.
    */
   public var codedString: String {
-    "R\(runwayID)/\(Self.coded(visibility: visibility))\(tendency?.rawValue ?? "")"
+    let value = Self.coded(visibility: visibility)
+    guard let tendency else { return "R\(runwayID)/\(value)" }
+    let separator = value.hasSuffix(Self.feetUnit) ? "/" : ""
+    return "R\(runwayID)/\(value)\(separator)\(tendency.rawValue)"
   }
 
   /**
    Parses a coded runway visual range group, e.g. `"R17L/2600FT"`,
    `"R17L/0800"`, `"R01L/M0600FT"`, `"R12/1100U"`, or a variable range like
-   `"R01L/0600V1000FT"` or `"R24/0600V1000U"`. A value without a unit is in
-   meters.
+   `"R01L/0600V1000FT/U"`. A value without a unit is in meters.
 
    - Parameter coded: The coded RVR string, which must contain exactly one group.
    - Throws: ``Error/badFormat`` if `coded` is not a single valid RVR group.
    */
   public init(coded: String) throws(Error) {
-    var parts = coded.split(whereSeparator: \.isWhitespace)
-    let visibilities = try RVRParser().parse(&parts)
-    guard visibilities.count == 1, parts.isEmpty else { throw Error.badFormat }
-    self = visibilities[0]
+    guard let visibility = try RVRParser.parse(coded) else { throw Error.badFormat }
+    self = visibility
   }
 
+  /// Writes the unit of a range once, after its high bound.
   private static func coded(visibility: Visibility) -> String {
-    if case let .variable(low, high) = visibility,
-      let lowBound = bound(low),
-      let highBound = bound(high)
-    {
-      return
-        "\(lowBound.sign)\(lowBound.digits)V\(highBound.sign)\(highBound.digits)\(highBound.unit)"
-    }
-    if let bound = bound(visibility) {
-      return "\(bound.sign)\(bound.digits)\(bound.unit)"
-    }
-    return visibility.codedString
-  }
-
-  private static func bound(
-    _ visibility: Visibility
-  ) -> (sign: String, digits: String, unit: String)? {
-    let sign: String
-    let value: Visibility.Value
-    switch visibility {
-      case .equal(let distance): sign = ""; value = distance
-      case .lessThan(let distance): sign = "M"; value = distance
-      case .greaterThan(let distance): sign = "P"; value = distance
-      default: return nil
-    }
-    switch value {
-      case .feet(let feet): return (sign, "\(feet)", "FT")
-      case .meters: return (sign, value.codedString, "")
-      default: return nil
-    }
+    guard case let .variable(low, high) = visibility else { return visibility.codedString }
+    return "\(low.codedString.replacing(feetUnit, with: ""))V\(high.codedString)"
   }
 }

@@ -10,7 +10,7 @@ struct VisibilityTests {
   func `parses fractional visibilities less than 1 SM`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 3/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
+    let visibility = try await METAR.from(string: string, as: .faa).visibility
     #expect(visibility == .equal(.statuteMiles(3 / 4 as Ratio)))
   }
 
@@ -18,7 +18,7 @@ struct VisibilityTests {
   func `parses fractional visibilities greater than 1 SM`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 1 1/2SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
+    let visibility = try await METAR.from(string: string, as: .faa).visibility
     #expect(visibility == .equal(.statuteMiles(3 / 2 as Ratio)))
   }
 
@@ -26,7 +26,7 @@ struct VisibilityTests {
   func `parses whole visibilities greater than 1 SM`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 3SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
+    let visibility = try await METAR.from(string: string, as: .faa).visibility
     #expect(visibility == .equal(.statuteMiles(3 as Ratio)))
   }
 
@@ -34,7 +34,7 @@ struct VisibilityTests {
   func `parses visibilities less than 1/4 SM`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 M1/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
+    let visibility = try await METAR.from(string: string, as: .faa).visibility
     #expect(visibility == .lessThan(.statuteMiles(1 / 4 as Ratio)))
   }
 
@@ -42,32 +42,67 @@ struct VisibilityTests {
   func `parses visibilities greater than or equal to 10 SM`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 10SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
+    let visibility = try await METAR.from(string: string, as: .faa).visibility
     #expect(visibility == .greaterThan(.statuteMiles(10 as Ratio)))
   }
 
-  @Test
-  func `parses visibilities in meters`() async throws {
-    let string =
-      "METAR KOKC 011955Z AUTO 22015G25KT 180V250 3000 R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
-    #expect(visibility == .equal(.meters(3000)))
+  @Test(
+    arguments: [
+      ("3000", .equal(.meters(3000)), nil),
+      ("9999", .greaterThan(.meters(9999)), nil),
+      ("////", .notRecorded, nil),
+      (
+        "6000 2000N", .equal(.meters(6000)),
+        .init(visibility: .equal(.meters(2000)), direction: .north)
+      ),
+      ("1200 0750", .equal(.meters(1200)), .init(visibility: .equal(.meters(750)), direction: nil))
+    ] as [(String, Visibility, DirectionalVisibility?)]
+  )
+  func `parses ICAO visibilities in meters`(
+    _ groups: String,
+    _ visibility: Visibility,
+    _ minimum: DirectionalVisibility?
+  ) async throws {
+    let string = "METAR EGLL 011950Z 22015KT \(groups) BKN010 18/16 Q1013"
+    let metar = try await METAR.from(string: string, as: .icao)
+
+    #expect(metar.visibility == visibility)
+    #expect(metar.minimumVisibility == minimum)
+    #expect(metar.codedString == string)
   }
 
   @Test
-  func `parses visibilities greater than or equal to 9999 m`() async throws {
-    let string =
-      "METAR KOKC 011955Z AUTO 22015G25KT 180V250 9999 R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let visibility = try await METAR.from(string: string).visibility
-    #expect(visibility == .greaterThan(.meters(9999)))
+  func `parses 10 miles as exact where greater distances are reported`() async throws {
+    let string = "METAR CYDC 231500Z 00000KT 10SM OVC100 M13/M15 A3022"
+    let metar = try await METAR.from(string: string, as: .canada)
+
+    #expect(metar.visibility == .equal(.statuteMiles(10)))
+    #expect(metar.codedString == string)
   }
 
   @Test
-  func `parses missing visibilities`() async throws {
-    let string =
-      "METAR KOKC 011955Z AUTO 22015G25KT 180V250 M R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let metar = try await METAR.from(string: string)
+  func `has no visibility when no group is given`() async throws {
+    let metar = try await METAR.from(
+      string: "METAR KOKC 011955Z AUTO 22015G25KT R17L/2600FT +TSRA OVC010CB 18/16 A2992",
+      as: .faa
+    )
     #expect(metar.visibility == nil)
+  }
+
+  @Test(
+    arguments: [
+      ("M1/4SM", .canada), ("1/16SM", .canada), ("////SM", .canada), ("1 5/4SM", .canada),
+      ("3/2SM", .canada), ("3/2SM", .faa), ("2/4SM", .faa), ("P6SM", .faa),
+      ("3000", .faa), ("M", .faa), ("1/3SM", .faa), ("0450//", .icao), ("800", .icao),
+      ("P2000", .icao)
+    ] as [(String, ReportStandard)]
+  )
+  func `rejects visibilities outside the standard`(
+    _ group: String,
+    _ standard: ReportStandard
+  ) async {
+    let stationID = standard == .canada ? "CYYZ" : "KOKC"
+    await expectForbiddenGroup(in: "METAR \(stationID) 011955Z 22015KT \(group)", as: standard)
   }
 
   @Test
@@ -87,9 +122,6 @@ struct VisibilityTests {
         == "1000FTV1400FT"
     )
     #expect(Visibility.notRecorded.codedString == "////")
-
-    // `statuteMilesDecimal` has no native coded form; it is a lossy decimal rendering.
-    #expect(Visibility.Value.statuteMilesDecimal(0.75).codedString == "0.75SM")
   }
 
   @Test(arguments: [
@@ -111,12 +143,27 @@ struct VisibilityTests {
     #expect(try Visibility(coded: visibility.codedString) == visibility)
   }
 
+  @Test
+  func `reads a runway visual range without its first unit`() throws {
+    #expect(
+      try Visibility(coded: "M1000VP6000FT")
+        == .variable(.lessThan(.feet(1000)), .greaterThan(.feet(6000)))
+    )
+  }
+
+  @Test(arguments: ["1000V2000", "10SMV1/2SM", "////V////", "1000FTV1200FTV1400FT", "V", "M", ""])
+  func `rejects malformed visibilities`(_ coded: String) {
+    #expect(throws: Error.invalidVisibility(coded)) { try Visibility(coded: coded) }
+  }
+
   @Test(arguments: [
     Visibility.Value.statuteMiles(3 / 4 as Ratio),
     .statuteMiles(3 / 2 as Ratio),
     .statuteMiles(3 as Ratio),
     .feet(1200),
-    .meters(3000)
+    .meters(3000),
+    .statuteMiles(10 as Ratio),
+    .meters(9999)
   ])
   func `round trips a visibility value coded string`(_ value: Visibility.Value) throws {
     #expect(try Visibility.Value(coded: value.codedString) == value)

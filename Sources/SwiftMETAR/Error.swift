@@ -6,6 +6,14 @@ public enum Error: Swift.Error, Equatable {
   /// Format was bad in general, so that no groups could be parsed.
   case badFormat
 
+  /// A group of a report has no place in it: the report's standard does not allow
+  /// the group, or not at that position. This is the first such group.
+  case unexpectedGroup(_ group: String)
+
+  /// A report lacks a group that its standard requires. This is the first such
+  /// group.
+  case missingGroup(_ group: RequiredGroup)
+
   /// Date could not be parsed.
   case invalidDate(_ date: String)
 
@@ -50,6 +58,37 @@ public enum Error: Swift.Error, Equatable {
 
   /// Winds aloft column layout could not be parsed.
   case invalidWindsAloftColumns(_ columns: String)
+
+  /// The groups that a standard can require in a report.
+  public enum RequiredGroup: Sendable {
+
+    /// The surface wind.
+    case wind
+
+    /// The prevailing visibility, or `CAVOK`.
+    case visibility
+
+    /// The clouds, vertical visibility, or a code for their absence.
+    case clouds
+
+    /// The temperature and dew point.
+    case temperature
+
+    /// The altimeter setting.
+    case altimeter
+
+    fileprivate var missingReason: String {
+      switch self {
+        case .wind: String(localized: "Missing wind.", comment: "failure reason")
+        case .visibility: String(localized: "Missing visibility.", comment: "failure reason")
+        case .clouds: String(localized: "Missing clouds.", comment: "failure reason")
+        case .temperature:
+          String(localized: "Missing temperature and dewpoint.", comment: "failure reason")
+        case .altimeter:
+          String(localized: "Missing altimeter setting.", comment: "failure reason")
+      }
+    }
+  }
 }
 
 extension Error: LocalizedError {
@@ -69,6 +108,10 @@ extension Error: LocalizedError {
     switch self {
       case .badFormat:
         return String(localized: "METAR or TAF format is incorrect.", comment: "failure reason")
+      case .unexpectedGroup(let group):
+        return String(localized: "Unexpected group ‘\(group)’.", comment: "failure reason")
+      case .missingGroup(let group):
+        return group.missingReason
       case .invalidDate(let date):
         return String(localized: "Invalid date ‘\(date)’.", comment: "failure reason")
       case .invalidWinds(let winds):

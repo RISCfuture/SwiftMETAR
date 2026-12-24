@@ -7,6 +7,13 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
   /// reported by automated ceilometers.
   case clear
 
+  /**
+   Sky clear below a height that a Canadian automated station gives (`CLR BLO 250`).
+
+   - Parameter height: The height, in feet AGL.
+   */
+  case clearBelow(_ height: UInt)
+
   /// No cloud was detected by an automated observing system (`NCD`). Reported
   /// outside the US.
   case noCloudDetected
@@ -81,8 +88,10 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
    - Parameter ceiling: The top altitude of the obscuration layer, in feet
                         AGL, or `nil` if it could not be observed
                         (`VV///`).
+   - Parameter type: Cumulonimbus clouds, if a US forecast has them in the
+                     obscuration (`VV004CB`).
    */
-  case indefinite(_ ceiling: UInt?)
+  case indefinite(_ ceiling: UInt?, type: CeilingType? = nil)
 
   private static let unobserved = "///"
 
@@ -96,9 +105,9 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
   private var height: UInt? {
     switch self {
       case .few(let height, _), .scattered(let height, _), .broken(let height, _),
-        .overcast(let height, _), .unknownAmount(let height, _), .indefinite(let height):
+        .overcast(let height, _), .unknownAmount(let height, _), .indefinite(let height, _):
         height
-      case .clear, .noCloudDetected, .skyClear, .noSignificantClouds, .cavok: nil
+      case .clear, .clearBelow, .noCloudDetected, .skyClear, .noSignificantClouds, .cavok: nil
     }
   }
 
@@ -112,6 +121,7 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
   public var codedString: String {
     switch self {
       case .clear: return "CLR"
+      case .clearBelow(let height): return "CLR BLO \(Self.heightGroup(height))"
       case .noCloudDetected: return "NCD"
       case .skyClear: return "SKC"
       case .noSignificantClouds: return "NSC"
@@ -124,7 +134,8 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
         return "OVC\(Self.heightGroup(height))\(Self.suffix(type))"
       case let .unknownAmount(height, type):
         return "\(Self.unobserved)\(Self.heightGroup(height))\(Self.suffix(type))"
-      case .indefinite(let ceiling): return "VV\(Self.heightGroup(ceiling))"
+      case let .indefinite(ceiling, type):
+        return "VV\(Self.heightGroup(ceiling))\(Self.suffix(type))"
     }
   }
 
@@ -142,7 +153,7 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
     }
 
     var parts = coded.split(whereSeparator: \.isWhitespace)
-    let conditions = try ConditionsParser().parse(&parts)
+    let conditions = try ConditionsParser.shared.parse(&parts)
     guard conditions.count == 1, parts.isEmpty else {
       throw Error.invalidConditions(coded)
     }

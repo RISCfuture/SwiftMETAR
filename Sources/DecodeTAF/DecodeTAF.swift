@@ -1,10 +1,10 @@
-import ArgumentParser
+public import ArgumentParser
 import Foundation
 #if canImport(FoundationNetworking)
   import FoundationNetworking
 #endif
 import METARFormatting
-import SwiftMETAR
+public import SwiftMETAR
 
 enum InputFormat: String, ExpressibleByArgument, CaseIterable {
   case text = "txt"
@@ -16,15 +16,39 @@ enum OutputFormat: String, ExpressibleByArgument, CaseIterable {
   case json
 }
 
+extension ReportStandard: ExpressibleByArgument {
+
+  /// Prefixes of the station IDs in the US, its territories, and the Pacific states
+  /// that report as the US does.
+  private static let usPrefixes = [
+    "K", "PA", "PF", "PG", "PH", "PK", "PM", "PO", "PP", "PT", "PW", "TI", "TJ"
+  ]
+
+  /// Whether this is the standard that the given station reports in.
+  fileprivate func covers(stationID: String) -> Bool {
+    guard stationID.wholeMatch(of: /[A-Z][A-Z0-9]{3}/) != nil else { return false }
+    let isCanadian = stationID.hasPrefix("C")
+    let isUS = Self.usPrefixes.contains(where: stationID.hasPrefix)
+    return switch self {
+      case .faa: isUS
+      case .icao: !isUS && !isCanadian
+      case .canada: isCanadian
+    }
+  }
+}
+
 @available(macOS 15.0, *)
 @main
 struct DecodeTAF: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "Decodes a TAF into human-readable text.",
     discussion: """
-      This tool can be used with an airport code (in ICAO format [i.e., include the "K"]),
-      in which case it will download the latest TAFs from AWC; or it can be used with
-      a raw TAF string, in which case that string will be parsed.
+      This tool can be used with an airport code (in ICAO format, e.g. KSFO, EGLL, or
+      CYYZ), in which case it will download the latest TAFs from AWC; or it can be used
+      with a raw TAF string, in which case that string will be parsed.
+
+      A TAF is parsed strictly under the standard given with --standard: faa for the US,
+      canada for Canada, and icao for most other countries.
       """
   )
 
@@ -45,6 +69,9 @@ struct DecodeTAF: AsyncParsableCommand {
   )
   var TAF_XML_URL = URL(string: "https://aviationweather.gov/data/cache/tafs.cache.xml")!
 
+  @Option(name: .shortAndLong, help: "The standard the TAF is written to")
+  var standard: ReportStandard
+
   @Option(name: .long, help: "Input format (txt or xml)")
   var format: InputFormat = .text
 
@@ -57,12 +84,15 @@ struct DecodeTAF: AsyncParsableCommand {
   @Flag(name: .shortAndLong, inversion: .prefixedNo, help: "Include remarks")
   var remarks = true
 
-  @Flag(name: .long, help: "Parse and decode all TAFs (!)")
+  @Flag(
+    name: .long,
+    help: "Parse and decode the TAFs of every station that uses the standard (!)"
+  )
   var all = false
 
   @Flag(
     name: .long,
-    help: "Only show stations with parsing errors (intended to be used with `--all`"
+    help: "Only show stations with parsing errors (intended to be used with `--all`)"
   )
   var errorsOnly = false
 
@@ -91,7 +121,7 @@ struct DecodeTAF: AsyncParsableCommand {
           try printJSON(tafs)
       }
     } else {
-      let TAFs = try await loadTAFs { raw, error in
+      let TAFs = try await loadTAFs(where: standard.covers) { raw, error in
         print(raw)
         print("  Parse error: \(error.localizedDescription)")
         print()
@@ -137,7 +167,7 @@ struct DecodeTAF: AsyncParsableCommand {
   }
 
   private func parse(raw: String) async throws -> TAF {
-    try await TAF.from(string: raw)
+    try await TAF.from(string: raw, as: standard)
   }
 
   private func loadTAFsFromXML(
@@ -154,20 +184,30 @@ struct DecodeTAF: AsyncParsableCommand {
     }
 
     var tafs = [TAF]()
-    for await result in TAF.from(xml: data) {
+    for await result in TAF.from(xml: data, as: standard) {
       switch result {
         case .success(let taf):
-          tafs.append(taf)
-        case .failure(let error, _):
-          errorHandler(nil, error)
+          if standard.covers(stationID: taf.airportID) { tafs.append(taf) }
+        case let .failure(error, raw):
+          if isFromStandardStation(raw) { errorHandler(raw, error) }
       }
     }
     return tafs
   }
 
-  private func loadTAFs(errorHandler: ((String, any Swift.Error) throws -> Void)) async throws
-    -> [String: TAF]
-  {
+  /// Whether an entry that failed to parse belongs to the standard's stations. One
+  /// without any text is reported whatever its station.
+  private func isFromStandardStation(_ rawText: String?) -> Bool {
+    guard let rawText else { return true }
+    let stationID = rawText.split(whereSeparator: \.isWhitespace)
+      .first { !["TAF", "AMD", "COR"].contains($0) }
+    return stationID.map { standard.covers(stationID: String($0)) } ?? true
+  }
+
+  private func loadTAFs(
+    where includes: (String) -> Bool,
+    errorHandler: ((String, any Swift.Error) throws -> Void)
+  ) async throws -> [String: TAF] {
     logMessage("Loading TAFs…\n")
 
     let (data, response) = try await session.bytes(from: TAF_URL)
@@ -185,7 +225,7 @@ struct DecodeTAF: AsyncParsableCommand {
 
       // Column 0: raw_text (quoted), Column 1: station_id
       let stationID = String(columns[1])
-      guard stationID.starts(with: "K") else { continue }
+      guard includes(stationID) else { continue }
 
       // Strip quotes from raw_text
       var rawText = String(columns[0])
@@ -193,7 +233,11 @@ struct DecodeTAF: AsyncParsableCommand {
       if rawText.hasSuffix("\"") { rawText.removeLast() }
 
       do {
-        let taf = try await TAF.from(string: rawText)
+        let taf = try await TAF.from(
+          string: rawText,
+          as: standard,
+          source: .aviationWeatherCenter
+        )
         TAFs[taf.airportID] = taf
       } catch {
         try errorHandler(rawText, error)
@@ -204,12 +248,10 @@ struct DecodeTAF: AsyncParsableCommand {
   }
 
   private func getTAF(airportCode: String) async throws -> TAF? {
-    let TAFs = try await loadTAFs { raw, _ in
-      // Raw text format: "TAF KSFO ..." or "TAF AMD KSFO ..."
-      if raw.contains(" \(airportCode) ") {
-        throw Errors.badTAF(raw: raw)
-      }
-    }
+    let TAFs = try await loadTAFs(
+      where: { $0 == airportCode },
+      errorHandler: { raw, _ in throw Errors.badTAF(raw: raw) }
+    )
 
     return TAFs[airportCode]
   }
@@ -222,8 +264,9 @@ struct DecodeTAF: AsyncParsableCommand {
       print(text)
     }
 
-    if let date = taf.originDate {
-      lprint("Issued: \(date, format: .dateTime) (\(taf.issuance, format: .issuance))")
+    lprint("Issued: \(taf.originDate, format: .dateTime) (\(taf.issuance, format: .issuance))")
+    if taf.status != .active {
+      print(sentenceCased(TAF.Status.FormatStyle.status.format(taf.status)))
     }
     for group in taf.groups {
       printGroup(group)
@@ -262,6 +305,9 @@ struct DecodeTAF: AsyncParsableCommand {
         "  Conditions: \(group.conditions, format: .list(memberStyle: .condition, type: .and))"
       )
     }
+    if let volcanicAsh = group.volcanicAsh {
+      lprint("  Volcanic ash: \(volcanicAsh, format: .volcanicAsh)")
+    }
     if let windshear = group.windshear {
       lprint("  Windshear: \(windshear, format: .windshear)")
     } else if group.windshearConditions {
@@ -282,6 +328,15 @@ struct DecodeTAF: AsyncParsableCommand {
         "  Altimeter: \(altimeter.measurement, format: .measurement(width: .abbreviated, usage: .asProvided))"
       )
     }
+    if remarks {
+      for remark in group.remarks.sorted(using: RemarkComparator()) {
+        print("  \(RemarkEntry.FormatStyle.remark().format(remark))")
+      }
+    }
+  }
+
+  private func sentenceCased(_ string: String) -> String {
+    string.prefix(1).uppercased() + string.dropFirst()
   }
 
   private func printRemarks(taf: TAF) {

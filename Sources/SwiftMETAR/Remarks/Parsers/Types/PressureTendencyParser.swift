@@ -17,7 +17,7 @@ final class PressureTendencyParser: RemarkParser, @unchecked Sendable {
         .init(rawValue: String($0))!
       }
       Capture(as: amountRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         Float($0)! / 10.0
       }
@@ -29,15 +29,22 @@ final class PressureTendencyParser: RemarkParser, @unchecked Sendable {
     guard let result = try rx.firstMatch(in: remarks) else { return nil }
 
     let character = result[characterRef]
-    var amount = result[amountRef]
-
-    switch character {
-      case .inflectedDown, .deceleratingDown, .steadyDown, .acceleratingDown:
-        amount *= -1
-      default: break
-    }
+    let amount = result[amountRef]
 
     remarks.removeSubrange(result.range)
-    return .pressureTendency(character: character, change: amount)
+    return .pressureTendency(
+      character: character,
+      change: isFall(character) ? 0 - amount : amount
+    )
+  }
+
+  /// Whether the pressure is lower than, or the same as, at the start of the period
+  /// (FMH-1 table 12-7). After an inflection, the second trend has not made up for
+  /// the first.
+  private func isFall(_ character: Remark.PressureCharacter) -> Bool {
+    switch character {
+      case .inflectedUp, .deceleratingDown, .steadyDown, .acceleratingDown: true
+      case .inflectedDown, .deceleratingUp, .steadyUp, .acceleratingUp, .zero: false
+    }
   }
 }

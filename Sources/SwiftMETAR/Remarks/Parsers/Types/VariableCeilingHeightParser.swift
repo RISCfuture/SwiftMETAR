@@ -12,13 +12,13 @@ final class VariableCeilingHeightParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "CIG "
       Capture(as: lowRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! * 100
       }
       "V"
       Capture(as: highRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! * 100
       }

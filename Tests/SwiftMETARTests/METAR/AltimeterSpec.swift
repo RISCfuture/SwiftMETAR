@@ -9,7 +9,7 @@ struct AltimeterTests {
   func `parses an inHg altimeter setting`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 180V250 3/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(observation.altimeter == .inHg(2992))
     #expect(observation.altimeter!.measurement.value == 29.92)
@@ -18,8 +18,8 @@ struct AltimeterTests {
   @Test
   func `parses an hPa altimeter setting`() async throws {
     let string =
-      "METAR KOKC 011955Z AUTO 22015G25KT 180V250 3/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 Q1021 RMK AO2 TSB25 TS OHD MOV E SLP132"
-    let observation = try await METAR.from(string: string)
+      "METAR EGLL 011950Z AUTO 22015G25KT 1200 +TSRA BR OVC010CB 18/16 Q1021"
+    let observation = try await METAR.from(string: string, as: .icao)
 
     #expect(observation.altimeter == .hPa(1021))
     #expect(

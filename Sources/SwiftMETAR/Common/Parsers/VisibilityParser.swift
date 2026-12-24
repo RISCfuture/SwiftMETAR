@@ -1,180 +1,85 @@
 import Foundation
 import NumberKit
-import RegexBuilder
 
-final class VisibilityParser: WarmableParser, @unchecked Sendable {
-  private static let integerRx = LockedRegex(
-    Regex {
-      Anchor.startOfSubject
-      IntegerDistanceParser.rx
-      Anchor.endOfSubject
-    }
+final class VisibilityParser: WarmableParser, Sendable {
+  static let shared = VisibilityParser()
+
+  private static let lessThan: Substring = "M"
+  private static let greaterThan: Substring = "P"
+  private static let feet: Substring = "FT"
+
+  /// Visibilities that stand for any greater distance.
+  private static let unlimited = ["10SM": Visibility.Value.statuteMiles(10), "9999": .meters(9999)]
+
+  private static let notRecordedCode = "////"
+
+  private static let statuteMilesRx = LockedRegex(
+    #/(?<bound>M(?=[0-9]\/)|P(?=6SM))?(?:(?<whole>[0-9]{1,3})|(?:(?<wholePart>[1-9][0-9]?) )?(?<numerator>[13579])\/(?<denominator>2|4|8|16))SM/#
   )
 
-  private static let notRecordedRx = LockedRegex(
-    Regex {
-      Anchor.startOfSubject
-      ChoiceOf {
-        "////"
-        Regex {
-          Repeat("/", 2...)
-          ChoiceOf {
-            "SM"
-            "FT"
-            "M"
-          }
-        }
-      }
-      Anchor.endOfSubject
-    }
+  private static let metersOrFeetRx = LockedRegex(
+    #/(?<bound>[MP](?!9999$))?(?<distance>[0-9]{4})(?<unit>FT)?/#
   )
 
-  private let integerParser = IntegerDistanceParser()
-  private let fractionParser = FractionalDistanceParser()
-  // `FractionalDistanceParser.rx` embeds the shared, non-`Sendable` `FractionParser`, so it (and
-  // this anchored wrapper) stays instance `lazy var` storage; the other regexes are hoisted to
-  // `static let`.
-  private lazy var fractionRx = LockedRegex(
-    Regex {
-      Anchor.startOfSubject
-      fractionParser.rx
-      Anchor.endOfSubject
-    }
+  /// Runway visual ranges in feet are the only visibilities that can vary.
+  private static let rangeRx = LockedRegex(
+    #/(?<low>[MP]?[0-9]{4})(?:FT)?V(?<high>[MP]?[0-9]{4}FT)/#
   )
-
-  func warmUp() {
-    _ = try? fractionRx.wholeMatch(in: "")
-  }
 
   func parse(_ parts: inout [String.SubSequence]) throws(Error) -> Visibility? {
-    guard !parts.isEmpty else { return nil }
-
-    if parts.count >= 2 {
-      if let visibility = try parse("\(parts[0]) \(parts[1])") {
-        parts.removeFirst(2)
-        return visibility
-      }
+    if parts.count >= 2, let visibility = try parse("\(parts[0]) \(parts[1])") {
+      parts.removeFirst(2)
+      return visibility
     }
-
-    if let visibility = try parse(String(parts[0])) {
+    if let part = parts.first, let visibility = try parse(String(part)) {
       parts.removeFirst()
       return visibility
     }
-
     return nil
   }
 
-  private func parse(_ vizStr: String) throws(Error) -> Visibility? {
-    if vizStr == "10SM" {
-      return .greaterThan(.statuteMiles(10))
-    }
-    if vizStr == "9999" {
-      return .greaterThan(.meters(9999))
-    }
+  private func parse(_ code: String) throws(Error) -> Visibility? {
+    if code == Self.notRecordedCode { return .notRecorded }
+    if let distance = Self.unlimited[code] { return .greaterThan(distance) }
 
-    if try Self.notRecordedRx.wholeMatch(in: vizStr) != nil {
-      return .notRecorded
+    if let match = try Self.metersOrFeetRx.wholeMatch(in: code),
+      let distance = UInt16(match.distance)
+    {
+      return bounded(match.unit == Self.feet ? .feet(distance) : .meters(distance), by: match.bound)
     }
-
-    if let match = try fractionRx.wholeMatch(in: vizStr) {
-      return fractionParser.parse(match)
+    if let match = try Self.statuteMilesRx.wholeMatch(in: code),
+      let distance = statuteMiles(match.output)
+    {
+      return bounded(.statuteMiles(distance), by: match.bound)
     }
-
-    if let match = try Self.integerRx.wholeMatch(in: vizStr) {
-      return integerParser.parse(match)
+    if let match = try Self.rangeRx.wholeMatch(in: code),
+      let low = try parse("\(match.low)FT"), let high = try parse(String(match.high))
+    {
+      return .variable(low, high)
     }
-
     return nil
   }
 
-  enum OpenRange: String, RegexCases {
-    case greaterThan = "P"
-    case lessThan = "M"
-    case equal = ""
+  /// The distance in a match, or `nil` if its fraction is not less than one.
+  private func statuteMiles(
+    _ match: (
+      Substring, bound: Substring?, whole: Substring?, wholePart: Substring?,
+      numerator: Substring?, denominator: Substring?
+    )
+  ) -> Ratio? {
+    let whole = (match.whole ?? match.wholePart).flatMap { Int($0) } ?? 0
+    guard let numerator = match.numerator.flatMap({ Int($0) }),
+      let denominator = match.denominator.flatMap({ Int($0) })
+    else { return Ratio(whole) }
+    guard numerator < denominator else { return nil }
+    return Ratio(whole, numerator: numerator, denominator: denominator)
   }
 
-  class OpenRangeParser {
-    private static let boundRef = Reference<OpenRange>()
-
-    static let rx = Regex {
-      Capture(as: boundRef) {
-        OpenRange.rx
-      } transform: {
-        .init(rawValue: String($0))!
-      }
-    }
-
-    func parse<T>(_ match: Regex<T>.Match) -> OpenRange {
-      match[Self.boundRef]
-    }
-  }
-
-  enum VisibilityDistanceUnit: String, RegexCases {
-    case statuteMiles = "SM"
-    case feet = "FT"
-    case meters = "M"
-
-    static func from(raw: String) -> Self? {
-      if raw.isEmpty { return .meters }
-      return .init(rawValue: raw)
-    }
-  }
-
-  class IntegerDistanceParser {
-    private static let valueRef = Reference<UInt16>()
-    private static let unitRef = Reference<VisibilityDistanceUnit>()
-
-    static let rx = Regex {
-      OpenRangeParser.rx
-      Capture(as: valueRef) {
-        Repeat(.digit, 1...4)
-      } transform: {
-        .init($0)!
-      }
-      Capture(as: unitRef) {
-        Optionally(VisibilityDistanceUnit.rx)
-      } transform: {
-        .from(raw: String($0))!
-      }
-    }
-
-    private let openRangeParser = OpenRangeParser()
-
-    func parse<T>(_ match: Regex<T>.Match) -> Visibility {
-      let distance: Visibility.Value =
-        switch match[Self.unitRef] {
-          case .feet: .feet(match[Self.valueRef])
-          case .meters: .meters(match[Self.valueRef])
-          case .statuteMiles: .statuteMiles(Ratio(Int(match[Self.valueRef])))
-        }
-
-      switch openRangeParser.parse(match) {
-        case .greaterThan: return .greaterThan(distance)
-        case .lessThan: return .lessThan(distance)
-        case .equal: return .equal(distance)
-      }
-    }
-  }
-
-  class FractionalDistanceParser {
-    private let openRangeParser = OpenRangeParser()
-    private let fractionParser = FractionParser()
-
-    lazy var rx = Regex {
-      OpenRangeParser.rx
-      fractionParser.rx
-      "SM"
-    }
-
-    func parse<T>(_ match: Regex<T>.Match) -> Visibility {
-      let value = fractionParser.parse(match)
-      let distance = Visibility.Value.statuteMiles(value)
-
-      switch openRangeParser.parse(match) {
-        case .greaterThan: return .greaterThan(distance)
-        case .lessThan: return .lessThan(distance)
-        case .equal: return .equal(distance)
-      }
+  private func bounded(_ distance: Visibility.Value, by bound: Substring?) -> Visibility {
+    switch bound {
+      case Self.lessThan: .lessThan(distance)
+      case Self.greaterThan: .greaterThan(distance)
+      default: .equal(distance)
     }
   }
 }

@@ -27,11 +27,43 @@ malformed data, especially data that is keyed in by humans -- but it also result
 that's more in harmony with the design goals of the Swift language itself (type safety,
 compile-time checks, etc.).
 
-SwiftMETAR bases is parsing on Advisory Circular 00-45F, which is an American FAA
-publication. Some affordance has been made beyond AC00-45F to parse non-American
-variances as well (such as supporting QNH-values, visibility in meters, etc.), but this library
-has not been extensively tested with non-US products. Similarly, some affordance has been
-made for parsing TAFs at military airbases, but most of those will fail to parse for now.
+## Reporting standards
+
+Each report is written to a published standard, and SwiftMETAR parses it under
+the one you name:
+
+| Standard | METAR | TAF |
+| -------- | ----- | --- |
+| `.faa` | _Federal Meteorological Handbook No. 1_ (FMH-1), _Aviation Weather Handbook_ (FAA-H-8083-28B) | NWS Instruction (NWSI) 10-813, FAA-H-8083-28B; Air Force Manual (AFMAN) 15-124 for military TAFs |
+| `.icao` | ICAO Doc 10157 (PANS-MET), WMO-No. 306 | ICAO Doc 10157, WMO-No. 306 |
+| `.canada` | _Manual of Surface Weather Observation Standards_ (MANOBS) | _Manual of Standards and Procedures for Aviation Weather Forecasts_ (MANAIR) |
+
+Parsing is strict. Each standard rejects what it doesn't allow, including groups
+that another standard does allow and groups that are out of order, and the report
+fails instead of losing or altering part of itself. A missing `METAR`, `SPECI` or
+`TAF`, one trailing `=`, and any amount of whitespace are accepted everywhere,
+since they belong to how a report was sent rather than to the report.
+
+A report doesn't say which standard it is written to, so choose it from the
+country of the station: `.faa` for the US and its territories (`K` station IDs,
+and most `P` and `TJ` ones) and for US military forecasts, `.canada` for Canada (`C`), and
+`.icao` for most other countries. A US military TAF is recognized by its visibility
+in meters and is parsed with `.faa`.
+
+aviationweather.gov rewrites the `COR` of some METARs: `METAR COR EGLL 240720Z`
+arrives as `METAR EGLL 240720Z COR`, which ICAO does not allow. Pass
+`source: .aviationWeatherCenter` for text downloaded from there, and the `COR` is
+moved back before an `.icao` METAR is parsed. The XML parsers do this for you.
+The source has no effect on other standards or on TAFs.
+
+Some reports that are common in real data are rejected because no supported
+standard allows them:
+
+- NATO color states (`BLU`, `WHT`, and so on) in the body of a METAR.
+- Brazilian TAFs with `RMK`, which ICAO TAFs don't have.
+- Mexican reports that mix US and international groups, such as statute miles
+  with `NOSIG`.
+- `INTER` change groups, as in Australian TAFs.
 
 ## Installation
 
@@ -44,19 +76,21 @@ project to your `Package.swift` file. Example:
 ```swift
 // [...]
 dependencies: [
-    .package(url: "https://github.com/RISCfuture/SwiftMETAR/", .branch("main")),
+    .package(url: "https://github.com/RISCfuture/SwiftMETAR/", branch: "main"),
 ]
 // [...]
 ```
 
 ## Usage
 
-To parse a METAR in String format, simply call `METAR.from`. You will get back a struct
-that you can query for weather information:
+To parse a METAR in String format, simply call `METAR.from` (or `TAF.from` for a TAF) with
+the [standard](#reporting-standards) it is written to. You will get back a struct that you
+can query for weather information. A group the standard does not allow throws an `Error`;
+`Error.unexpectedGroup` names it.
 
 ```swift
-let observation = try await METAR.from(string: myString)
-if let winds = observation.winds {
+let observation = try await METAR.from(string: myString, as: .faa)
+if let winds = observation.wind {
     switch winds {
         case let .direction(heading, speed, gust):
             switch speed {
@@ -81,6 +115,16 @@ original data (day-hour-minute) rather than generating timestamps. Both `METAR` 
 have vars allowing you to retrieve these values as `Date`s, but the data is stored as
 components.
 
+A `TAF` has a `status`, which tells a forecast from a missing (`NIL`) or cancelled
+(`CNL`) one, and `during(_:)` gives the conditions forecast for a particular time.
+
+`METAR`, `TAF` and `TAF.Group` are `Codable`. They are encoded as their standard and
+coded text, and decoding parses the text again:
+
+```json
+{ "standard": "icao", "text": "METAR EGLL 240720Z AUTO 20006KT CAVOK 09/07 Q1022" }
+```
+
 ### Parsing from XML
 
 SwiftMETAR can also parse the aviationweather.gov cache XML format
@@ -89,16 +133,15 @@ weather data:
 
 ```swift
 let data = // XML data from aviationweather.gov
-for await observation in METAR.from(xml: data) {
+for await result in METAR.from(xml: data, as: .faa) {
+    guard case let .success(observation) = result else { continue }
     print("\(observation.stationID): \(observation.wind)")
 }
 ```
 
-Raw text parsing (`METAR.from(string:)`) provides the most complete
-output, including remarks, runway visual range, and wind direction
-ranges. XML parsing (`METAR.from(xml:)`) has broader error tolerance
-since values are pre-parsed into structured fields by the data source,
-but does not include remarks or RVR data.
+Each entry is parsed from its raw text, strictly under the standard you give, so entries
+written to another standard fail, as do entries without raw text. The last result is a
+failure if the XML itself is malformed or cut off.
 
 ### Formatting and Localization
 
@@ -131,9 +174,10 @@ swift package generate-documentation --target METARFormatting
 
 ## Tests
 
-Unit testing is done using Nimble and Quick. Simply test the `SwiftMETAR` target to run
-tests.
+Unit testing is done using [Swift Testing](https://developer.apple.com/documentation/testing).
+Run `swift test` to run the tests.
 
 The `DecodeMETAR`, `DecodeTAF`, and `DecodeWindsAloft` targets provide
 command-line tools that allow you to decode METARs, TAFs, and winds aloft
-products into human-readable text.
+products into human-readable text. `decode-metar` and `decode-taf` need the standard, as
+in `swift run decode-metar --standard icao EGLL`.

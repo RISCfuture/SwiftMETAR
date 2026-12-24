@@ -1,227 +1,145 @@
 import Foundation
 
+/// Parses TAFs strictly under the rules of a ``ReportStandard``: groups are taken in
+/// the standard's order, and one that has no place in it is an error.
 actor TAFParser {
   static let shared = TAFParser()
 
-  nonisolated private static let periodParser = warmed(PeriodParser())
-  nonisolated private static let visibilityParser = warmed(VisibilityParser())
-  nonisolated private static let weatherParser = warmed(WeatherParser())
-  nonisolated private static let conditionsParser = warmed(ConditionsParser())
-  nonisolated private static let windshearParser = warmed(WindshearParser())
-  nonisolated private static let icingParser = warmed(IcingParser())
-  nonisolated private static let turbulenceParser = warmed(TurbulenceParser())
-  nonisolated private static let altimeterParser = warmed(AltimeterParser())
-  nonisolated private static let temperatureParser = warmed(TAFTemperatureParser())
-  nonisolated private static let dateParser = warmed(DayHourMinuteParser())
+  private static let identifier: Substring = "TAF"
+  private static let missing: Substring = "NIL"
+  private static let cancelled: Substring = "CNL"
 
   private init() {}
 
-  /// Parses a TAF synchronously. Used by the synchronous `Codable` decode path; shares
-  /// the same cached parsers as the async path.
+  /// Parses a TAF synchronously, off the actor.
   static func parseSynchronously(
-    _ codedTAF: String,
-    on referenceDate: Date? = nil
+    _ text: String,
+    on referenceDate: Date? = nil,
+    as standard: ReportStandard
   ) throws(Error) -> TAF {
-    try assemble(codedTAF, referenceDate: referenceDate, parseRemarks: parseSharedRemarks)
-  }
+    let grammar = standard.grammar.taf
+    var parts = ReportText.groups(of: text)
 
-  /// Parses remarks with the shared parser set, for callers that need no lenient-mode override.
-  private static func parseSharedRemarks(
-    _ parts: inout [Substring],
-    _ date: DateComponents,
-    _ lenient: Bool
-  ) throws(Error) -> ([RemarkEntry], String?) {
-    try RemarksParser.parse(
-      &parts,
-      using: RemarksParser.sharedParsers,
-      date: date,
-      lenientRemarks: lenient
-    )
-  }
-
-  /// The isolation-free parsing core, shared by the async and synchronous paths.
-  /// Only `parseRemarks` differs between callers.
-  private static func assemble(
-    _ codedTAF: String,
-    referenceDate: Date?,
-    parseRemarks: (_ parts: inout [Substring], _ date: DateComponents, _ lenient: Bool)
-      throws(Error) -> (
-        [RemarkEntry], String?
-      )
-  ) throws(Error) -> TAF {
-    var parts = codedTAF.split(separator: .whitespacesAndNewlines)
-
-    let issuance = try parseIssuance(&parts)
-    let locationID = try parseLocationID(&parts)
-    let date: DateComponents? =
-      if try dateParser.matchesNext(parts) {
-        try dateParser.parse(&parts, referenceDate: referenceDate)
-      } else {
-        nil
-      }
-    let refDateForRemarks = date ?? zuluCal.dateComponents(in: zulu, from: Date())
-
-    var groups = [TAF.Group]()
-    var pendingGroupRemarks = [String.SubSequence]()
-    var temperatures = [TAF.Temperature]()
-    var TAFRemarks = [RemarkEntry]()
-    var TAFRemarksString: String?
-
-    var originalParts = Array(parts)
-
-    while !parts.isEmpty {
-      if let period = try periodParser.parse(&parts, referenceDate: date?.date) {
-        if !pendingGroupRemarks.isEmpty {
-          guard !groups.isEmpty else { throw Error.badFormat }
-          let (lastGroupRemarks, lastGroupRemarksStr) = try parseRemarks(
-            &pendingGroupRemarks,
-            refDateForRemarks,
-            true
-          )
-          groups.indices.last.map { i in
-            groups[i].remarks = lastGroupRemarks
-            groups[i].remarksString = lastGroupRemarksStr
-          }
-        }
-
-        var group = try parseGroupBody(&parts, period: period)
-        group.text = parts.removedItems(from: originalParts).joined(separator: " ")
-        originalParts = Array(parts)
-        groups.append(group)
-      } else if let temps = try temperatureParser.parse(&parts, date: refDateForRemarks) {
-        if !pendingGroupRemarks.isEmpty {
-          guard !groups.isEmpty else { throw Error.badFormat }
-          let (lastGroupRemarks, lastGroupRemarksStr) = try parseRemarks(
-            &pendingGroupRemarks,
-            refDateForRemarks,
-            true
-          )
-          groups.indices.last.map { i in
-            groups[i].remarks = lastGroupRemarks
-            groups[i].remarksString = lastGroupRemarksStr
-          }
-          TAFRemarks.removeAll()
-          TAFRemarksString = nil
-        }
-
-        temperatures.append(contentsOf: temps)
-        originalParts = Array(parts)
-      } else if parts.first == "RMK" {
-        (TAFRemarks, TAFRemarksString) = try parseRemarks(&parts, refDateForRemarks, false)
-      } else {
-        pendingGroupRemarks.append(parts.removeFirst())
-      }
+    let issuance = parseIssuance(&parts, grammar: grammar)
+    guard let airportID = try grammar.stationID.take(&parts) else {
+      throw try parts.first.map { group throws(Error) in try .misplaced(group) } ?? .badFormat
     }
+    let originDate = try ReportTimestamp.take(&parts, referenceDate: referenceDate)
+
+    let (status, forecast) = try parseForecast(&parts, as: standard, issuedAt: originDate)
+    let remarks = parseRemarks(
+      &parts,
+      after: forecast,
+      grammar: grammar,
+      issuedAt: originDate
+    )
+    if let group = parts.first { throw try Error.misplaced(group, in: forecast.form) }
+    if let group = forecast.absentGroup { throw .missingGroup(group) }
 
     return TAF(
-      text: codedTAF,
+      standard: standard,
+      text: text,
       issuance: issuance,
-      airportID: locationID,
-      originCalendarDate: date,
-      groups: groups,
-      temperatures: temperatures,
-      remarks: TAFRemarks,
-      remarksString: TAFRemarksString
+      airportID: airportID,
+      originCalendarDate: originDate,
+      status: status,
+      groups: forecast.groups,
+      temperatures: forecast.temperatures,
+      remarks: remarks?.entries ?? [],
+      remarksString: remarks?.text
     )
   }
 
-  /// Parses a single forecast group from its coded string (e.g.
-  /// `"FM130200 05005KT P6SM SCT040"`), synchronously. Used by
-  /// `TAF.Group.init(coded:)`.
-  static func parseGroup(_ coded: String) throws(Error) -> TAF.Group {
-    var parts = coded.split(separator: .whitespacesAndNewlines)
-    guard let period = try periodParser.parse(&parts, referenceDate: nil) else {
-      throw Error.invalidPeriod(coded)
-    }
-
-    var group = try parseGroupBody(&parts, period: period)
-    group.text = coded
-    if !parts.isEmpty {
-      let date = zuluCal.dateComponents(in: zulu, from: Date())
-      (group.remarks, group.remarksString) = try RemarksParser.parse(
-        &parts,
-        using: RemarksParser.sharedParsers,
-        date: date,
-        lenientRemarks: true
-      )
-    }
-    return group
-  }
-
-  /// Parses the forecast elements that follow a group's period, without its text or remarks.
-  private static func parseGroupBody(
-    _ parts: inout [Substring],
-    period: TAF.Group.Period
+  /// Parses a single forecast group, such as `FM130200 05005KT P6SM SCT040`,
+  /// synchronously. It can use any of the forms the standard has.
+  static func parseGroup(
+    _ text: String,
+    as standard: ReportStandard
   ) throws(Error) -> TAF.Group {
-    let wind = try WindParser.parse(&parts)
-    let (visibility, weather, conditions) = try parseSky(&parts)
-    let windshear = try windshearParser.parse(&parts)
-    let windshearConditions = try parseWindshearConditions(&parts)
+    let parts = ReportText.groups(of: text)
+    let now = zuluCal.dateComponents(in: zulu, from: Date())
+    var firstError: Error?
 
-    var icing = [Icing]()
-    while let forecast = try icingParser.parse(&parts) { icing.append(forecast) }
-    var turbulence = [Turbulence]()
-    while let forecast = try turbulenceParser.parse(&parts) { turbulence.append(forecast) }
-
-    let altimeter = try altimeterParser.parseTAF(&parts)
-
-    return TAF.Group(
-      text: nil,
-      period: period,
-      wind: wind,
-      visibility: visibility,
-      weather: weather,
-      conditions: conditions,
-      windshear: windshear,
-      windshearConditions: windshearConditions,
-      icing: icing,
-      turbulence: turbulence,
-      altimeter: altimeter,
-      remarks: [],
-      remarksString: nil
-    )
-  }
-
-  private static func parseSky(
-    _ parts: inout [Substring]
-  ) throws(Error) -> (Visibility?, [Weather]?, [Condition]) {
-    if parts.first == "CAVOK" {
-      parts.removeFirst()
-      return (.greaterThan(.meters(9999)), [], [.cavok])
+    for form in try standard.grammar.taf.forms(for: parts) {
+      do {
+        return try TAFForecastParser(standard: standard, form: form, issuedAt: now)
+          .parseSingleGroup(parts)
+      } catch {
+        firstError = firstError ?? error
+      }
     }
-    return (
-      try visibilityParser.parse(&parts),
-      try weatherParser.parseForecast(&parts),
-      try conditionsParser.parse(&parts)
-    )
+    throw firstError ?? .badFormat
   }
 
-  private static func parseIssuance(_ parts: inout [String.SubSequence]) throws(Error)
-    -> TAF.Issuance
-  {
-    guard !parts.isEmpty else { throw Error.badFormat }
-
-    if parts[0] != "TAF" { return .routine }
+  private static func parseIssuance(
+    _ parts: inout [Substring],
+    grammar: TAFGrammar
+  ) -> TAF.Issuance {
+    _ = parts.take(identifier)
+    guard let issuance = parts.first.map(String.init).flatMap(TAF.Issuance.init),
+      issuance != .corrected || grammar.allowsCorrection
+    else { return .routine }
     parts.removeFirst()
-    guard !parts.isEmpty else { throw Error.badFormat }
-
-    switch parts[0] {
-      case "AMD":
-        parts.removeFirst()
-        return .amended
-      case "COR":
-        parts.removeFirst()
-        return .corrected
-      default:
-        return .routine
-    }
+    return issuance
   }
 
-  func parse(_ codedTAF: String, on referenceDate: Date? = nil) throws(Error) -> TAF {
-    try Self.assemble(
-      codedTAF,
-      referenceDate: referenceDate,
-      parseRemarks: Self.parseSharedRemarks
-    )
+  private static func parseForecast(
+    _ parts: inout [Substring],
+    as standard: ReportStandard,
+    issuedAt originDate: DateComponents
+  ) throws(Error) -> (TAF.Status, TAFForecastParser.Forecast) {
+    if parts.take(missing) { return (.missing, .init()) }
+    if standard.grammar.taf.allowsCancellation,
+      let period = try parseCancellation(&parts, issuedAt: originDate)
+    {
+      return (.cancelled(period), .init())
+    }
+
+    let initialForecast = try TAFForecastParser.initialForecast(in: parts)
+    guard let form = try standard.grammar.taf.forms(for: initialForecast).first else {
+      throw .badFormat
+    }
+    let parser = TAFForecastParser(standard: standard, form: form, issuedAt: originDate)
+    return (.active, try parser.parse(&parts))
+  }
+
+  /// Parses the period and `CNL` of a cancelled TAF, if that is what `parts` has.
+  private static func parseCancellation(
+    _ parts: inout [Substring],
+    issuedAt originDate: DateComponents
+  ) throws(Error) -> DateComponentsInterval? {
+    guard parts.dropFirst().first == cancelled else { return nil }
+    guard
+      case .range(let period) = try PeriodParser.shared.parse(
+        &parts,
+        issuedAt: originDate.date
+      )
+    else {
+      throw try parts.first.map { group throws(Error) in try .misplaced(group) } ?? .badFormat
+    }
+    parts.removeFirst()
+    return period
+  }
+
+  /// Parses the remarks after `RMK`, or else those that ended the forecast.
+  private static func parseRemarks(
+    _ parts: inout [Substring],
+    after forecast: TAFForecastParser.Forecast,
+    grammar: TAFGrammar,
+    issuedAt originDate: DateComponents
+  ) -> (entries: [RemarkEntry], text: String)? {
+    if grammar.allowsRemarks {
+      return RemarksParser.takeSection(&parts, date: originDate, decoding: true)
+    }
+    guard let text = forecast.closingText else { return nil }
+    return (RemarksParser.parse(text, date: originDate), text)
+  }
+
+  func parse(
+    _ text: String,
+    on referenceDate: Date?,
+    as standard: ReportStandard
+  ) throws(Error) -> TAF {
+    try Self.parseSynchronously(text, on: referenceDate, as: standard)
   }
 }

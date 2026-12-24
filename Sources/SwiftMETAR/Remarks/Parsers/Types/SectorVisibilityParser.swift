@@ -20,9 +20,9 @@ final class SectorVisibilityParser: RemarkParser, @unchecked Sendable {
 
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
     guard let result = try rx.firstMatch(in: remarks),
-      let direction = directionParser.parse(result)
+      let direction = directionParser.parse(result),
+      let distance = visibilityParser.parse(result)
     else { return nil }
-    let distance = visibilityParser.parse(result)
 
     remarks.removeSubrange(result.range)
     return .sectorVisibility(direction: direction, distance: distance)

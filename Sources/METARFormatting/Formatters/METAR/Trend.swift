@@ -48,8 +48,7 @@ extension METAR.Trend {
         },
         forecast.weather.map(weatherDetails(of:)),
         forecast.conditions.isEmpty
-          ? nil : forecast.conditions.formatted(.list(memberStyle: .condition, type: .and)),
-        forecast.colorState.map { METAR.ColorState.FormatStyle().format($0) }
+          ? nil : forecast.conditions.formatted(.list(memberStyle: .condition, type: .and))
       ].compactMap(\.self).formatted(.list(type: .and))
     }
 

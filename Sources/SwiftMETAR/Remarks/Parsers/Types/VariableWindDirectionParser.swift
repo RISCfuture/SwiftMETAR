@@ -12,13 +12,13 @@ final class VariableWindDirectionParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "WND "
       Capture(as: dir1Ref) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)!
       }
       "V"
       Capture(as: dir2Ref) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)!
       }

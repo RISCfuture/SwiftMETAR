@@ -13,7 +13,7 @@ final class PeriodicPrecipitationAmountParser: RemarkParser, @unchecked Sendable
       ChoiceOf {
         Regex {
           Capture(as: amountRef) {
-            Repeat(.digit, count: 4)
+            Repeat(.ASCIIDigit, count: 4)
           } transform: {
             .init($0)
           }

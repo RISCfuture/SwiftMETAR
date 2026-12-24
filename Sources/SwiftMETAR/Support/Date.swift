@@ -38,6 +38,8 @@ extension Date {
   }
 }
 
+/// The first date with the given components in the period of `component` that
+/// `referenceDate` is in, or after it if the period doesn't have such a date.
 func applyComponents(
   _ components: DateComponents,
   within component: Calendar.Component,
@@ -46,7 +48,11 @@ func applyComponents(
   guard let referenceStart = referenceDate.startOf(component) else {
     preconditionFailure("No start of month for \(String(describing: referenceDate))")
   }
-  guard let date = referenceStart.next(components) else {
+  var timeInPeriod = components
+  // A date never matches components that have a time zone.
+  timeInPeriod.timeZone = nil
+  let startsPeriod = zuluCal.date(referenceStart, matchesComponents: timeInPeriod)
+  guard let date = startsPeriod ? referenceStart : referenceStart.next(components) else {
     return nil
   }
 

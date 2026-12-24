@@ -70,6 +70,11 @@ var targets: [Target] = [
       resources: [.process("Resources")],
       swiftSettings: upcomingFeatures
     ),
+    .testTarget(
+      name: "METARFormattingTests",
+      dependencies: ["METARFormatting", "SwiftMETAR"],
+      swiftSettings: upcomingFeatures
+    ),
     .executableTarget(
       name: "DecodeMETAR",
       dependencies: [

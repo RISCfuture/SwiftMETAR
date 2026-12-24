@@ -202,6 +202,19 @@ struct WindsAloftTests {
     #expect(result.usePeriod.contains(try #require(result.validAt.date)))
   }
 
+  @Test
+  func `resolves a valid time in the month after the product is issued`() async throws {
+    let result = try await WindsAloft.from(
+      string: Self.bulletin(
+        validAt: "010000Z",
+        forUse: "2000-0300Z",
+        wmoHeader: ["FBUS31 KWNO 312000"]
+      ),
+      on: try iso8601("2026-12-31T20:00:00Z")
+    )
+    #expect(result.validAt.date == (try iso8601("2027-01-01T00:00:00Z")))
+  }
+
   // MARK: - station subscript
 
   @Test

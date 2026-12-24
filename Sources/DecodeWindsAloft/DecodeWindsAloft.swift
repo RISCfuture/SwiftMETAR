@@ -108,10 +108,9 @@ struct DecodeWindsAloft: AsyncParsableCommand {
           dataStr = parts.joined(separator: " ")
         case let .wind(direction, speed, temperature):
           var parts = ["\(direction)° at"]
-          switch speed {
-            case .knots(let kt): parts.append("\(kt) kt")
-            case .kph(let kph): parts.append("\(kph) kph")
-            case .mps(let mps): parts.append("\(mps) m/s")
+          switch speed.unit {
+            case .knots: parts.append("\(speed.measurement.value.formatted()) kt")
+            case .metersPerSecond: parts.append("\(speed.measurement.value.formatted()) m/s")
           }
           if let temp = temperature {
             parts.append("temp \(temp)°C")

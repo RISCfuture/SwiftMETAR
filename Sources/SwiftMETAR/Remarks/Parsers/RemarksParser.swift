@@ -2,6 +2,8 @@ import Foundation
 
 enum RemarksParser {
 
+  private static let marker: Substring = "RMK"
+
   /// One shared set of remark parsers, built and warmed once. Warming compiles every
   /// parser's regexes single-threaded here, so both the async and synchronous parsing
   /// paths reuse the same compiled regexes and never build them concurrently.
@@ -13,7 +15,7 @@ enum RemarksParser {
 
   /// Builds the set of remark parsers. Called once to populate ``sharedParsers``,
   /// which every parsing path then reuses.
-  static func makeParsers() -> [any RemarkParser] {
+  private static func makeParsers() -> [any RemarkParser] {
     [
       ThunderstormBeginEndParser(),
 
@@ -41,39 +43,37 @@ enum RemarksParser {
     ]
   }
 
-  /// The synchronous, isolation-free parsing core, shared by the async parsing
-  /// path and the `Codable` decode path. Both pass ``sharedParsers``.
-  static func parse(
-    _ parts: inout [String.SubSequence],
-    using parsers: [any RemarkParser],
+  /// Removes everything after `RMK` from `parts`, if it is there. Unless `decoding`
+  /// is set, the text is kept as a single ``Remark/unknown(_:)`` remark.
+  static func takeSection(
+    _ parts: inout [Substring],
     date: DateComponents,
-    lenientRemarks: Bool = false
-  ) throws(Error) -> ([RemarkEntry], String?) {
-    if parts.isEmpty { return ([], nil) }
-    if parts.count == 1 && parts[0].isEmpty { return ([], nil) }  // extra space after METAR
+    decoding: Bool
+  ) -> (entries: [RemarkEntry], text: String)? {
+    guard parts.take(marker), !parts.isEmpty else { return nil }
 
-    if lenientRemarks {
-      if parts[0] == "RMK" { parts.removeFirst() }
-    } else {
-      guard parts.removeFirst() == "RMK" else { throw Error.badFormat }
-    }
-    if parts.isEmpty { return ([], nil) }
+    let text = parts.joined(separator: " ")
+    parts.removeAll()
+    guard decoding else { return ([.init(remark: .unknown(text), urgency: .unknown)], text) }
+    return (parse(text, date: date), text)
+  }
 
-    var remarksString = parts.joined(separator: " ")
-    let originalRemarksString = String(remarksString)
+  /// Decodes the text of a remarks section, without its `RMK`. Whatever no parser
+  /// recognizes, or has an impossible value such as `PK WND 28045/99`, becomes a single
+  /// ``Remark/unknown(_:)`` remark.
+  static func parse(_ text: String, date: DateComponents) -> [RemarkEntry] {
+    var remaining = text
     var remarks = [RemarkEntry]()
-    for parser in parsers {
-      while let remark = try parser.parse(remarks: &remarksString, date: date) {
+    for parser in sharedParsers {
+      while let remark = try? parser.parse(remarks: &remaining, date: date) {
         remarks.append(.init(remark: remark, urgency: parser.urgency))
       }
     }
 
-    let trimmedRemarks = remarksString.trimmingCharacters(in: .whitespaces)
-    if !trimmedRemarks.isEmpty {
-      remarks.append(.init(remark: .unknown(trimmedRemarks), urgency: .unknown))
+    let unrecognized = remaining.trimmingCharacters(in: .whitespaces)
+    if !unrecognized.isEmpty {
+      remarks.append(.init(remark: .unknown(unrecognized), urgency: .unknown))
     }
-
-    parts.removeAll()
-    return (remarks, originalRemarksString)
+    return remarks
   }
 }

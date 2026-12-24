@@ -31,12 +31,12 @@ final class WindsAloftDataGroupParser: WarmableParser, @unchecked Sendable {
     Regex {
       Anchor.startOfSubject
       Capture(as: WindsAloftDataGroupParser.ddRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt16($0)!
       }
       Capture(as: WindsAloftDataGroupParser.ffRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt16($0)!
       }
@@ -44,7 +44,7 @@ final class WindsAloftDataGroupParser: WarmableParser, @unchecked Sendable {
         ChoiceOf {
           "+"; "-"
         }
-        OneOrMore(.digit)
+        Repeat(.ASCIIDigit, 1...2)
       } transform: {
         Int8($0)!
       }
@@ -58,12 +58,12 @@ final class WindsAloftDataGroupParser: WarmableParser, @unchecked Sendable {
     Regex {
       Anchor.startOfSubject
       Capture(as: WindsAloftDataGroupParser.ddRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt16($0)!
       }
       Capture(as: WindsAloftDataGroupParser.ffRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt16($0)!
       }
@@ -77,17 +77,17 @@ final class WindsAloftDataGroupParser: WarmableParser, @unchecked Sendable {
     Regex {
       Anchor.startOfSubject
       Capture(as: WindsAloftDataGroupParser.ddRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt16($0)!
       }
       Capture(as: WindsAloftDataGroupParser.ffRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt16($0)!
       }
       Capture(as: WindsAloftDataGroupParser.unsignedTempRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         UInt8($0)!
       }

@@ -30,12 +30,43 @@ humans -- but it also results in a library that's more in harmony with the
 design goals of the Swift language itself (type safety, compile-time checks,
 etc.).
 
-SwiftMETAR bases is parsing on Advisory Circular 00-45F, which is an American
-FAA publication. Some affordance has been made beyond AC00-45F to parse
-non-American variances as well (such as supporting QNH-values, visibility in
-meters, etc.), but this library has not been extensively tested with non-US
-products. Similarly, some affordance has been made for parsing TAFs at military
-airbases, but most of those will fail to parse for now.
+## Reporting standards
+
+Each report is written to a published standard, and SwiftMETAR parses it under
+the ``ReportStandard`` you name:
+
+| Standard | METAR | TAF |
+| -------- | ----- | --- |
+| ``ReportStandard/faa`` | _Federal Meteorological Handbook No. 1_ (FMH-1), _Aviation Weather Handbook_ (FAA-H-8083-28B) | NWS Instruction (NWSI) 10-813, FAA-H-8083-28B; Air Force Manual (AFMAN) 15-124 for military TAFs |
+| ``ReportStandard/icao`` | ICAO Doc 10157 (PANS-MET), WMO-No. 306 | ICAO Doc 10157, WMO-No. 306 |
+| ``ReportStandard/canada`` | _Manual of Surface Weather Observation Standards_ (MANOBS) | _Manual of Standards and Procedures for Aviation Weather Forecasts_ (MANAIR) |
+
+Parsing is strict. Each standard rejects what it doesn't allow, including groups
+that another standard does allow and groups that are out of order, and the report
+fails instead of losing or altering part of itself. A missing `METAR`, `SPECI` or
+`TAF`, one trailing `=`, and any amount of whitespace are accepted everywhere,
+since they belong to how a report was sent rather than to the report.
+
+A report doesn't say which standard it is written to, so choose it from the
+country of the station: ``ReportStandard/faa`` for the US and its territories (`K` station IDs,
+and most `P` and `TJ` ones) and for US military forecasts, ``ReportStandard/canada`` for Canada (`C`), and
+``ReportStandard/icao`` for most other countries. A US military TAF is recognized by its visibility
+in meters and is parsed with ``ReportStandard/faa``.
+
+aviationweather.gov rewrites the `COR` of some METARs: `METAR COR EGLL 240720Z`
+arrives as `METAR EGLL 240720Z COR`, which ICAO does not allow. Pass
+``ReportSource/aviationWeatherCenter`` as the source for text downloaded from there, and the `COR` is
+moved back before an ``ReportStandard/icao`` METAR is parsed. The XML parsers do this for you.
+The source has no effect on other standards or on TAFs.
+
+Some reports that are common in real data are rejected because no supported
+standard allows them:
+
+- NATO color states (`BLU`, `WHT`, and so on) in the body of a METAR.
+- Brazilian TAFs with `RMK`, which ICAO TAFs don't have.
+- Mexican reports that mix US and international groups, such as statute miles
+  with `NOSIG`.
+- `INTER` change groups, as in Australian TAFs.
 
 ## Installation
 
@@ -45,7 +76,7 @@ this project to your `Package.swift` file. Example:
 ``` swift
 // [...]
 dependencies: [
-    .package(url: "https://github.com/RISCfuture/SwiftMETAR/", .branch("main")),
+    .package(url: "https://github.com/RISCfuture/SwiftMETAR/", branch: "main"),
 ]
 // [...]
 ```
@@ -69,6 +100,12 @@ products into human-readable text.
 - ``Remark``
 - <doc:WindsAloft>
 - ``WindsAloft``
+
+### Reporting standards
+
+- ``ReportStandard``
+- ``ReportSource``
+- ``StandardCodedRepresentable``
 
 ### Supporting classes
 

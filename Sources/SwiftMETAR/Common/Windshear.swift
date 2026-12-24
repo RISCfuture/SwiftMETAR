@@ -31,8 +31,8 @@ public struct Windshear: CodedRepresentable, Equatable, Sendable {
              representation.
    */
   public init(coded: String) throws(Error) {
-    var parts = coded.split(whereSeparator: \.isWhitespace)
-    guard let windshear = try WindshearParser().parse(&parts), parts.isEmpty else {
+    let parts = coded.split(whereSeparator: \.isWhitespace)
+    guard parts.count == 1, let windshear = try WindshearParser.parse(parts[0]) else {
       throw Error.invalidWindshear(coded)
     }
     self = windshear

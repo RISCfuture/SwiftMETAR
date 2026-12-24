@@ -19,9 +19,10 @@ final class VariablePrevailingVisibilityParser: RemarkParser, @unchecked Sendabl
   )
 
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
-    guard let result = try rx.firstMatch(in: remarks) else { return nil }
-    let low = lowParser.parse(result)
-    let high = highParser.parse(result)
+    guard let result = try rx.firstMatch(in: remarks),
+      let low = lowParser.parse(result),
+      let high = highParser.parse(result)
+    else { return nil }
 
     remarks.removeSubrange(result.range)
     return .variablePrevailingVisibility(low: low, high: high)

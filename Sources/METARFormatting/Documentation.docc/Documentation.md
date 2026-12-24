@@ -17,23 +17,26 @@ for general information on how to use Swift's internationalization features.
 
 - ``METARFormatting/SwiftMETAR/Wind/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Visibility/FormatStyle``
+- ``METARFormatting/SwiftMETAR/DirectionalVisibility/FormatStyle``
 - ``METARFormatting/SwiftMETAR/RunwayVisibility/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Weather/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Condition/FormatStyle``
 - ``METARFormatting/SwiftMETAR/TAF/Temperature/FormatStyle``
+- ``METARFormatting/SwiftMETAR/VolcanicAsh/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Windshear/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Icing/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Turbulence/FormatStyle``
 - ``METARFormatting/SwiftMETAR/METAR/RunwayWindshear/FormatStyle``
 - ``METARFormatting/SwiftMETAR/METAR/SeaSurface/FormatStyle``
 - ``METARFormatting/SwiftMETAR/METAR/RunwayState/FormatStyle``
-- ``METARFormatting/SwiftMETAR/METAR/ColorState/FormatStyle``
 - ``METARFormatting/SwiftMETAR/METAR/Trend/FormatStyle``
+- ``METARFormatting/SwiftMETAR/TAF/Status/FormatStyle``
 
 ### Associated Weather Formatters
 
 - ``METARFormatting/SwiftMETAR/Weather/Phenomenon/FormatStyle``
 - ``METARFormatting/SwiftMETAR/Weather/Descriptor/FormatStyle``
+- ``METARFormatting/SwiftMETAR/ReportStandard/FormatStyle``
 - ``METARFormatting/SwiftMETAR/METAR/Issuance/FormatStyle``
 - ``METARFormatting/SwiftMETAR/TAF/Issuance/FormatStyle``
 - ``METARFormatting/SwiftMETAR/METAR/Observer/FormatStyle``

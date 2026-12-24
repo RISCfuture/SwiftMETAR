@@ -167,8 +167,7 @@ extension METAR.RunwayState: CodedRepresentable {
    - Throws: ``Error/badFormat`` if `coded` is not a single valid group.
    */
   public init(coded: String) throws(Error) {
-    var parts = coded.split(whereSeparator: \.isWhitespace)
-    guard let value = Self.parse(&parts), parts.isEmpty else { throw Error.badFormat }
+    guard let value = Self(token: coded[...]) else { throw Error.badFormat }
     self = value
   }
 
@@ -187,18 +186,8 @@ extension METAR.RunwayState: CodedRepresentable {
     self.condition = condition
   }
 
-  /// Consumes a runway state group from the front of `parts`, if there is one.
-  static func parse(_ parts: inout [Substring]) -> Self? {
-    guard let token = parts.first, let value = Self(token: token) else { return nil }
-    parts.removeFirst()
-    return value
-  }
-
   private static func parse(report: Substring) -> Condition? {
     if report == closedKeyword { return .closedBySnow }
-    if report.isUnobserved && report.count == reportLength - 1 {
-      return .reported(deposit: nil, extent: nil, depth: nil, friction: nil)
-    }
     guard report.count == reportLength else { return nil }
 
     if report.hasPrefix(clearedKeyword) {
@@ -299,7 +288,7 @@ extension METAR.RunwayState.Friction {
   fileprivate var code: UInt8 {
     switch self {
       case .coefficient(let hundredths):
-        min(max(hundredths, 1), METAR.RunwayState.maxCoefficientCode)
+        min(hundredths, METAR.RunwayState.maxCoefficientCode)
       case .poor: 91
       case .mediumPoor: 92
       case .medium: 93
@@ -311,7 +300,7 @@ extension METAR.RunwayState.Friction {
 
   fileprivate init?(code: UInt8) {
     switch code {
-      case 1...METAR.RunwayState.maxCoefficientCode: self = .coefficient(code)
+      case 0...METAR.RunwayState.maxCoefficientCode: self = .coefficient(code)
       case 91: self = .poor
       case 92: self = .mediumPoor
       case 93: self = .medium

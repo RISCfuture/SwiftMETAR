@@ -31,10 +31,6 @@ class RemarkDirectionParser {
     }
   }
 
-  static func isDirectionString(_ string: String) -> Bool {
-    Self.directionFromString.keys.contains(string)
-  }
-
   func parse<T>(_ match: Regex<T>.Match) -> Remark.Direction? {
     return match[directionRef]
   }
@@ -44,10 +40,19 @@ class RemarkDirectionParser {
   }
 }
 
+/// Parses one or more directions, or ranges of them: `N`, `E-SE AND W`, `S/SW`, `E+NW`,
+/// `SE THRU NW`.
 class RemarkDirectionsParser {
+
+  /// Clockwise, the way that ranges are given.
   private static let order: [Remark.Direction] = [
     .north, .northeast, .east, .southeast, .south, .southwest, .west, .northwest
   ]
+
+  private static let through = " THRU "
+  private static let rangeSeparator: Character = "-"
+  private static let and: Substring = "AND"
+  private static let listSeparators: Set<Character> = [" ", "/", "+"]
 
   private let directionParser = RemarkDirectionParser()
   private let directionsRef = Reference<Substring?>()
@@ -56,93 +61,45 @@ class RemarkDirectionsParser {
       directionParser.rx
       ZeroOrMore {
         ChoiceOf {
-          Regex {
-            "-"
-            directionParser.rx
-          }
-          Regex {
-            " THRU "
-            directionParser.rx
-          }
-          Regex {
-            " AND "
-            directionParser.rx
-          }
-          Regex {
-            " "
-            directionParser.rx
-          }
+          " THRU "
+          " AND "
+          CharacterClass.anyOf("-/+ ")
         }
+        directionParser.rx
       }
     } transform: {
       $0
     }
   }
 
-  func parse(_ string: String) -> Set<Remark.Direction>? {
-    var directions = Set<Remark.Direction>()
-    var parts = string.components(separatedBy: .whitespaces)
-
-    repeat {
-      guard !parts.isEmpty else { break }
-      guard let (direction1, direction2) = parseDirectionString(parts.first!) else { break }
-      parts.removeFirst()
-      if let direction2 {
-        directions.formUnion(directionRange(from: direction1, to: direction2))
-        break  // one continuous range per remark
-      }
-      directions.insert(direction1)
-      guard let joiner = parts.first else { break }
-      if joiner == "THRU" {
-        parts.removeFirst()
-        guard let direction2Str = parts.first else { break }
-        guard let direction2 = directionParser.parse(direction2Str) else { break }
-        directions.formUnion(directionRange(from: direction1, to: direction2))
-        break  // one continuous range per remark
-      }
-      if joiner == "AND" {
-        parts.removeFirst()
-        continue  // add it on the next loop
-      }
-      if RemarkDirectionParser.isDirectionString(joiner) {
-        continue  // add it on the next loop
-      }
-      break
-    } while true
-
-    return directions
-  }
-
   func parse<T>(_ match: Regex<T>.Match) -> Set<Remark.Direction>? {
-    guard let string = match[directionsRef] else { return nil }
-    return parse(String(string))
+    match[directionsRef].map(directions(inList:))
   }
 
-  private func parseDirectionString(_ string: String) -> (Remark.Direction, Remark.Direction?)? {
-    let parts = string.split(separator: "-")
-    let directions = parts.map { directionParser.parse(String($0)) }
-    if directions.contains(where: { $0 == nil }) { return nil }
-
-    if parts.count == 1 {
-      return (directions[0]!, nil)
-    }
-    if directions.count == 2 {
-      return (directions[0]!, directions[1])
-    }
-    return nil
+  private func directions(inList list: Substring) -> Set<Remark.Direction> {
+    list.replacing(Self.through, with: String(Self.rangeSeparator))
+      .split(whereSeparator: Self.listSeparators.contains)
+      .filter { $0 != Self.and }
+      .reduce(into: []) { $0.formUnion(directions(inRange: $1)) }
   }
 
-  private func directionRange(from direction1: Remark.Direction, to direction2: Remark.Direction)
-    -> Set<Remark.Direction>
-  {
-    var directions = Set<Remark.Direction>([direction1, direction2])
-    var rangeIndex = Self.order.firstIndex(of: direction1)!
-    let lastIndex = Self.order.firstIndex(of: direction2)!
-    while rangeIndex != lastIndex {
-      rangeIndex += 1
-      if rangeIndex == Self.order.count { rangeIndex = 0 }
-      directions.insert(Self.order[rangeIndex])
+  /// The directions that a range such as `E-S` spans, or the only one if it is not a range.
+  private func directions(inRange range: Substring) -> Set<Remark.Direction> {
+    let bounds = range.split(separator: Self.rangeSeparator)
+      .compactMap { directionParser.parse(String($0)) }
+    return zip(bounds, bounds.dropFirst()).reduce(into: Set(bounds)) {
+      $0.formUnion(directionRange(from: $1.0, to: $1.1))
     }
-    return directions
+  }
+
+  private func directionRange(
+    from first: Remark.Direction,
+    to last: Remark.Direction
+  ) -> Set<Remark.Direction> {
+    guard let start = Self.order.firstIndex(of: first), let end = Self.order.firstIndex(of: last)
+    else { return [first, last] }
+
+    let count = Self.order.count
+    return Set((0...(end - start + count) % count).map { Self.order[(start + $0) % count] })
   }
 }

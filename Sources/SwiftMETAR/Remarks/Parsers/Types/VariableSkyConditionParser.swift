@@ -18,7 +18,7 @@ final class VariableSkyConditionParser: RemarkParser, @unchecked Sendable {
       }
       Optionally {
         Capture(as: heightRef) {
-          Repeat(.digit, count: 3)
+          Repeat(.ASCIIDigit, count: 3)
         } transform: {
           .init($0)
         }

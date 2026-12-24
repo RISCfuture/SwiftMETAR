@@ -37,7 +37,7 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
   case notRecorded
 
   /// Values that are reported without a `P` when the visibility exceeds them.
-  private static let unlimitedValues: [Value] = [.statuteMiles(10), .meters(9999)]
+  fileprivate static let unlimitedValues: [Value] = [.statuteMiles(10), .meters(9999)]
 
   /**
    The coded representation of this visibility, e.g. `"10SM"`, `"3/4SM"`,
@@ -47,6 +47,10 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
    (e.g. `"P6SM"`), except that `"10SM"` and `"9999"` alone mean at least that
    far. A ``variable(_:_:)`` visibility joins its two bounds with `V`, e.g.
    `"1000FTV1400FT"`. A ``notRecorded`` visibility is `"////"`.
+
+   Canadian METARs write exactly 10 miles as `"10SM"` too. ``init(coded:)``, and so
+   `Codable`, has no standard to tell the two apart and reads it as at least 10 miles.
+   Encode the ``METAR`` to keep the difference.
    */
   public var codedString: String {
     switch self {
@@ -61,7 +65,8 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
 
   /**
    Parses a coded visibility group, e.g. `"10SM"`, `"M1/4SM"`, `"1 1/2SM"`,
-   `"1200FT"`, `"3000"`, `"////"`, or a variable range like `"1000FTV1400FT"`.
+   `"1200FT"`, `"3000"`, `"////"`, or a runway visual range that varies, like
+   `"1000FTV1400FT"` or `"1000V1400FT"`.
 
    - Parameter coded: The coded visibility string.
    - Throws: ``Error/invalidVisibility(_:)`` if `coded` is not a valid
@@ -69,19 +74,10 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
    */
   public init(coded: String) throws(Error) {
     var parts = coded.split(whereSeparator: \.isWhitespace)
-    if let visibility = try VisibilityParser().parse(&parts), parts.isEmpty {
-      self = visibility
-      return
+    guard let visibility = try VisibilityParser.shared.parse(&parts), parts.isEmpty else {
+      throw Error.invalidVisibility(coded)
     }
-
-    if let separator = coded.firstIndex(of: "V") {
-      let low = try Self(coded: String(coded[..<separator]))
-      let high = try Self(coded: String(coded[coded.index(after: separator)...]))
-      self = .variable(low, high)
-      return
-    }
-
-    throw Error.invalidVisibility(coded)
+    self = visibility
   }
 
   public static func == (lhs: Self, rhs: Self) -> Bool {
@@ -108,20 +104,11 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
   public enum Value: CodedRepresentable, Comparable, Sendable {
 
     /**
-     A distance reported in statute miles, as a vulgar fraction.
-     Used when parsing text METARs with fraction visibility (e.g., "3/4SM").
+     A distance reported in statute miles, as a vulgar fraction (e.g. `"3/4SM"`).
 
      - Parameter value: distance, in statute miles.
      */
     case statuteMiles(_ value: Ratio)
-
-    /**
-     A distance reported in statute miles, as a decimal.
-     Used when parsing XML METARs where visibility is provided as decimal (e.g., 0.75).
-
-     - Parameter value: distance, in statute miles.
-     */
-    case statuteMilesDecimal(_ value: Double)
 
     /**
      A distance reported in feet.
@@ -142,7 +129,6 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
     public var measurement: Measurement<UnitLength> {
       switch self {
         case .statuteMiles(let value): .init(value: value.doubleValue, unit: .miles)
-        case .statuteMilesDecimal(let value): .init(value: value, unit: .miles)
         case .feet(let value): .init(value: Double(value), unit: .feet)
         case .meters(let value): .init(value: Double(value), unit: .meters)
       }
@@ -150,17 +136,12 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
 
     /**
      The coded representation of this distance, without any range prefix, e.g.
-     `"10SM"`, `"3/4SM"`, `"1 1/2SM"`, `"1200FT"`, or `"0800"` for meters.
-
-     `statuteMilesDecimal` has no native coded METAR form; it is rendered as a
-     decimal `"SM"` string (e.g. `"0.75SM"`), which the parser cannot read back,
-     so it is lossy and non-idempotent.
+     `"10SM"`, `"3/4SM"`, `"1 1/2SM"`, `"0600FT"`, or `"0800"` for meters.
      */
     public var codedString: String {
       switch self {
         case .statuteMiles(let value): Self.coded(statuteMiles: value)
-        case .statuteMilesDecimal(let value): Self.coded(statuteMilesDecimal: value)
-        case .feet(let value): "\(value)FT"
+        case .feet(let value): "\(unsafe String(format: "%04d", value))FT"
         case .meters(let value): unsafe String(format: "%04d", value)
       }
     }
@@ -174,10 +155,11 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
                unqualified distance.
      */
     public init(coded: String) throws(Error) {
-      guard case let .equal(value) = try Visibility(coded: coded) else {
-        throw Error.invalidVisibility(coded)
+      switch try Visibility(coded: coded) {
+        case .equal(let value): self = value
+        case .greaterThan(let value) where Visibility.unlimitedValues.contains(value): self = value
+        default: throw Error.invalidVisibility(coded)
       }
-      self = value
     }
 
     private static func coded(statuteMiles ratio: Ratio) -> String {
@@ -191,11 +173,6 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
         } else {
           "\(whole) \(remainder)/\(ratio.denominator)"
         }
-      return "\(body)SM"
-    }
-
-    private static func coded(statuteMilesDecimal value: Double) -> String {
-      let body = value == value.rounded() ? "\(Int(value))" : "\(value)"
       return "\(body)SM"
     }
 

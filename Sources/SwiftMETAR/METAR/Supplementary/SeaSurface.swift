@@ -9,11 +9,18 @@ extension METAR {
     /// The sea-surface temperature, in degrees Celsius.
     public let temperature: Int8?
 
+    /// The temperature is below zero but rounds to it (`M00`), so ``temperature`` is 0.
+    public let isTemperatureMinusZero: Bool
+
     /// The state of the sea.
     public let stateOfSea: StateOfSea?
 
     /// The significant wave height, in decimetres.
     public let significantWaveHeight: UInt16?
+
+    /// Whether the report has a place for a wave height rather than for a state of
+    /// the sea. If neither was observed, this tells `W15/H///` from `W15/S/`.
+    let reportsWaveHeight: Bool
 
     /// The sea-surface temperature as a `Measurement`, which can be converted
     /// to other units.
@@ -25,6 +32,20 @@ extension METAR {
     /// to other units.
     public var significantWaveHeightMeasurement: Measurement<UnitLength>? {
       significantWaveHeight.map { .init(value: Double($0), unit: .decimeters) }
+    }
+
+    init(
+      temperature: Int8?,
+      isTemperatureMinusZero: Bool = false,
+      stateOfSea: StateOfSea?,
+      significantWaveHeight: UInt16?,
+      reportsWaveHeight: Bool? = nil
+    ) {
+      self.temperature = temperature
+      self.isTemperatureMinusZero = isTemperatureMinusZero
+      self.stateOfSea = stateOfSea
+      self.significantWaveHeight = significantWaveHeight
+      self.reportsWaveHeight = reportsWaveHeight ?? (significantWaveHeight != nil)
     }
 
     /// The state of the sea, per WMO code table 3700.
@@ -68,25 +89,28 @@ extension METAR.SeaSurface: CodedRepresentable {
   private static let separator: Character = "/"
   private static let stateMarker: Character = "S"
   private static let heightMarker: Character = "H"
-  private static let belowFreezing: Character = "M"
-  private static let notObserved = "//"
+  private static let temperatureNotObserved = "//"
+  private static let stateNotObserved = "/"
+  private static let heightNotObserved = "///"
   private static let maxHeightDigits = 3
 
   /**
    The coded representation of this report, e.g. `"W15/S2"`, `"WM01/S3"`, or
-   `"W12/H75"`. Unobserved parts are written as slashes. A report with a state
-   of sea is written with that state, otherwise with its wave height.
+   `"W12/H75"`. Unobserved parts are written as slashes, e.g. `"W///S4"` or
+   `"W12/H///"`.
    */
   public var codedString: String {
     let report =
-      if let stateOfSea {
-        "\(Self.stateMarker)\(stateOfSea.rawValue)"
-      } else if let significantWaveHeight {
-        "\(Self.heightMarker)\(significantWaveHeight)"
+      if reportsWaveHeight {
+        "\(Self.heightMarker)\(significantWaveHeight.map { "\($0)" } ?? Self.heightNotObserved)"
       } else {
-        Self.notObserved
+        "\(Self.stateMarker)\(stateOfSea.map { "\($0.rawValue)" } ?? Self.stateNotObserved)"
       }
-    return "\(Self.prefix)\(Self.coded(temperature: temperature))\(Self.separator)\(report)"
+    let temperature = temperature.map {
+      CodedTemperature($0, isMinusZero: isTemperatureMinusZero).codedString
+    }
+    return
+      "\(Self.prefix)\(temperature ?? Self.temperatureNotObserved)\(Self.separator)\(report)"
   }
 
   /**
@@ -96,8 +120,7 @@ extension METAR.SeaSurface: CodedRepresentable {
    - Throws: ``Error/badFormat`` if `coded` is not a single valid group.
    */
   public init(coded: String) throws(Error) {
-    var parts = coded.split(whereSeparator: \.isWhitespace)
-    guard let value = Self.parse(&parts), parts.isEmpty else { throw Error.badFormat }
+    guard let value = Self(token: coded[...]) else { throw Error.badFormat }
     self = value
   }
 
@@ -105,59 +128,42 @@ extension METAR.SeaSurface: CodedRepresentable {
     guard token.first == Self.prefix else { return nil }
     var rest = token.dropFirst()
 
-    let temperature: Int8?
-    if rest.hasPrefix(Self.notObserved) {
-      temperature = nil
-      rest = rest.dropFirst(Self.notObserved.count)
-    } else {
-      let isNegative = rest.first == Self.belowFreezing
-      let digits = rest.dropFirst(isNegative ? 1 : 0).prefix(2)
-      guard digits.count == 2, digits.isASCIIDigits, let magnitude = Int8(digits) else {
-        return nil
-      }
-      temperature = isNegative ? -magnitude : magnitude
-      rest = rest.dropFirst((isNegative ? 1 : 0) + digits.count)
-    }
+    let temperatureCode =
+      rest.hasPrefix(Self.temperatureNotObserved)
+      ? rest.prefix(Self.temperatureNotObserved.count) : rest.prefix { $0 != Self.separator }
+    let temperature = CodedTemperature(temperatureCode)
+    guard temperature != nil || temperatureCode == Self.temperatureNotObserved else { return nil }
+    rest = rest.dropFirst(temperatureCode.count)
 
     guard rest.first == Self.separator else { return nil }
     rest = rest.dropFirst()
 
-    guard let (stateOfSea, significantWaveHeight) = Self.parse(report: rest) else { return nil }
-    self.init(
-      temperature: temperature,
-      stateOfSea: stateOfSea,
-      significantWaveHeight: significantWaveHeight
-    )
-  }
-
-  /// Consumes a sea-surface group from the front of `parts`, if there is one.
-  static func parse(_ parts: inout [Substring]) -> Self? {
-    guard let token = parts.first, let value = Self(token: token) else { return nil }
-    parts.removeFirst()
-    return value
-  }
-
-  private static func parse(report: Substring) -> (StateOfSea?, UInt16?)? {
-    if report == notObserved { return (nil, nil) }
-
-    let value = report.dropFirst()
-    switch report.first {
-      case stateMarker:
-        guard value.count == 1, value.isDigitsOrUnobserved else { return nil }
-        return (UInt8(value).flatMap(StateOfSea.init(rawValue:)), nil)
-      case heightMarker:
-        guard (1...maxHeightDigits).contains(value.count), value.isDigitsOrUnobserved else {
+    let value = rest.dropFirst()
+    switch rest.first {
+      case Self.stateMarker:
+        guard value == Self.stateNotObserved || (value.count == 1 && value.isASCIIDigits) else {
           return nil
         }
-        return (nil, UInt16(value))
+        self.init(
+          temperature: temperature?.int8,
+          isTemperatureMinusZero: temperature?.isMinusZero ?? false,
+          stateOfSea: UInt8(value).flatMap(StateOfSea.init(rawValue:)),
+          significantWaveHeight: nil
+        )
+      case Self.heightMarker:
+        guard
+          value == Self.heightNotObserved
+            || (value.count <= Self.maxHeightDigits && value.isASCIIDigits)
+        else { return nil }
+        self.init(
+          temperature: temperature?.int8,
+          isTemperatureMinusZero: temperature?.isMinusZero ?? false,
+          stateOfSea: nil,
+          significantWaveHeight: UInt16(value),
+          reportsWaveHeight: true
+        )
       default:
         return nil
     }
-  }
-
-  private static func coded(temperature: Int8?) -> String {
-    guard let temperature else { return notObserved }
-    let magnitude = unsafe String(format: "%02d", abs(Int(temperature)))
-    return temperature < 0 ? "\(belowFreezing)\(magnitude)" : magnitude
   }
 }

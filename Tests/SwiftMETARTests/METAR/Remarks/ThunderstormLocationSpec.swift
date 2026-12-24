@@ -8,7 +8,7 @@ struct ThunderstormLocationTests {
   @Test
   func `parses a TS SE MOV NE remark`() async throws {
     let string = "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS SE MOV NE"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -25,7 +25,7 @@ struct ThunderstormLocationTests {
   func `parses a TS SE THRU NW remark`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS SE THRU NW"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -41,7 +41,7 @@ struct ThunderstormLocationTests {
   @Test
   func `parses a TS SE-NE remark`() async throws {
     let string = "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS SE-NE"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -57,7 +57,7 @@ struct ThunderstormLocationTests {
   @Test
   func `parses a TS SE AND NE remark`() async throws {
     let string = "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS SE AND NE"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -73,7 +73,7 @@ struct ThunderstormLocationTests {
   @Test
   func `parses a TS N AND E-S remark`() async throws {
     let string = "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS N AND E-S"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -90,7 +90,7 @@ struct ThunderstormLocationTests {
   func `parses a TS N AND E AND S remark`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS N AND E AND S"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -107,7 +107,7 @@ struct ThunderstormLocationTests {
   func `parses a TS SE NE AND N remark`() async throws {
     let string =
       "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS SE NE AND N"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -123,7 +123,7 @@ struct ThunderstormLocationTests {
   @Test
   func `parses a TS OHD MOV N remark`() async throws {
     let string = "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS OHD MOV N"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -135,7 +135,7 @@ struct ThunderstormLocationTests {
   @Test
   func `parses a TS MOV N remark`() async throws {
     let string = "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 TS MOV N"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(

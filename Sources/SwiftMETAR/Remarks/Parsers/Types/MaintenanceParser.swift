@@ -25,7 +25,7 @@ final class MaintenanceParser: RemarkParser, @unchecked Sendable {
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
     guard let result = try Self.rx.firstMatch(in: remarks) else { return nil }
 
-    remarks.removeSubrange(result.range)
+    remarks.replaceSubrange(result.range, with: " ")
     return .maintenance
   }
 }

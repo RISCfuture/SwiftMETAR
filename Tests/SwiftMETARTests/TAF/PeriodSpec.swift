@@ -5,42 +5,114 @@ import Testing
 
 @Suite
 struct PeriodTests {
-  @Test
-  func `parses a TAF with a group that crosses a month boundary`() async throws {
-    let string = """
-      TAF KDVT 311746Z 3118/0118 12007KT P6SM -RA SCT030 OVC050 TEMPO 3118/3119 4SM RA BR BKN020 \
-      OVC040 FM311900 13008KT P6SM VCSH SCT030 OVC050 FM312200 12009KT P6SM SCT030 BKN060 FM010800 \
-      23010KT P6SM -SHRA VCTS SCT040 OVC050CB PROB30 0108/0112 4SM -TSRA BR OVC040CB
-      """
-    let referenceDate = Calendar.current.date(
-      from: .init(year: 2024, month: 3, day: 31, hour: 6, minute: 58, second: 2)
+  @Test(
+    arguments: [
+      // Issued on the 31st, and on December 31.
+      (
+        "TAF KDVT 311746Z 3118/0124 12007KT P6SM SKC TEMPO 3123/0101 4SM BR FM010000 12008KT P6SM "
+          + "SKC FM010800 23010KT P6SM SKC PROB30 0108/0112 2SM BR",
+        .faa, "2026-12-31T17:46:00Z",
+        [
+          "2026-12-31T18:00:00Z/2027-01-02T00:00:00Z", "2026-12-31T23:00:00Z/2027-01-01T01:00:00Z",
+          "2027-01-01T00:00:00Z", "2027-01-01T08:00:00Z",
+          "2027-01-01T08:00:00Z/2027-01-01T12:00:00Z"
+        ]
+      ),
+      // The forecast starts in the month after it was issued.
+      (
+        "TAF EGLL 312300Z 0100/0206 09008KT CAVOK BECMG 0108/0110 23010KT PROB40 TEMPO 0200/0203 "
+          + "4000 BR",
+        .icao, "2026-10-31T23:00:00Z",
+        [
+          "2026-11-01T00:00:00Z/2026-11-02T06:00:00Z", "2026-11-01T08:00:00Z/2026-11-01T10:00:00Z",
+          "2026-11-02T00:00:00Z/2026-11-02T03:00:00Z"
+        ]
+      ),
+      // Issued in February, in a common year and a leap year.
+      (
+        "TAF CYYZ 281740Z 2818/0124 09010KT P6SM SKC TEMPO 2822/2824 3SM BR FM010800 23010KT "
+          + "P6SM SKC",
+        .canada, "2027-02-28T17:40:00Z",
+        [
+          "2027-02-28T18:00:00Z/2027-03-02T00:00:00Z", "2027-02-28T22:00:00Z/2027-03-01T00:00:00Z",
+          "2027-03-01T08:00:00Z"
+        ]
+      ),
+      (
+        "TAF CYYZ 281740Z 2818/2924 09010KT P6SM SKC FM290800 23010KT P6SM SKC",
+        .canada, "2028-02-28T17:40:00Z",
+        ["2028-02-28T18:00:00Z/2028-03-01T00:00:00Z", "2028-02-29T08:00:00Z"]
+      ),
+      // Issued at the first minute of a month, for a period that had already begun.
+      (
+        "TAF AMD KBLV 010000Z 3123/0204 09010KT 9999 SKC QNH2992INS FM010300 23010KT 9999 SKC "
+          + "QNH2992INS",
+        .faa, "2027-01-01T00:00:00Z",
+        ["2026-12-31T23:00:00Z/2027-01-02T04:00:00Z", "2027-01-01T03:00:00Z"]
+      )
+    ] as [(String, ReportStandard, String, [String])]
+  )
+  func `resolves dates on both sides of a month boundary`(
+    _ string: String,
+    _ standard: ReportStandard,
+    _ issued: String,
+    _ periods: [String]
+  ) async throws {
+    let issued = try iso8601(issued)
+    let xml = cacheXML(
+      "TAF",
+      entries: [["raw_text": string, "issue_time": issued.formatted(.iso8601)]]
     )
-    let forecast = try await TAF.from(string: string, on: referenceDate)
+    let forecast = try await TAF.from(string: string, on: issued, as: standard)
+    let entries = await TAF.from(xml: xml, as: standard).reduce(into: []) { $0.append($1) }
 
-    guard case .range(let period) = forecast.groups.first!.period else {
-      Issue.record("Expected first period to be of type .range")
-      return
+    #expect(forecast.originDate == issued)
+    #expect(try forecast.groups.map { try dates(of: $0.period) } == periods)
+    #expect(try entries.first?.get().groups == forecast.groups)
+    #expect(forecast.codedString == string)
+  }
+
+  @Test(arguments: ["TEMPO 3121/3102", "BECMG 0101/3103"])
+  func `rejects a period that ends before it starts, next to a month boundary`(
+    _ period: String
+  ) async throws {
+    let issued = try iso8601("2026-12-31T05:00:00Z")
+    await #expect(throws: SwiftMETAR.Error.invalidPeriod(String(period.dropFirst(6)))) {
+      try await TAF.from(
+        string: "TAF MGPB 310500Z 3106/0106 00000KT CAVOK \(period) 8000",
+        on: issued,
+        as: .icao
+      )
     }
-    #expect(period.start.month == 3)
-    #expect(period.start.day == 31)
-    #expect(period.end.month == 4)
-    #expect(period.end.day == 1)
+  }
+
+  /// The start of a period, and its end if it has one.
+  private func dates(of period: TAF.Group.Period) throws -> String {
+    switch period {
+      case .from(let start): try #require(start.date).formatted(.iso8601)
+      case .range(let period), .temporary(let period, _), .becoming(let period),
+        .probability(_, let period):
+        "\(period.dateInterval.start.formatted(.iso8601))/\(period.dateInterval.end.formatted(.iso8601))"
+    }
   }
 
   @Test
-  func `parses a period ending at hour 24 of the next month`() async throws {
-    let string = "TAF KDVT 311746Z 3118/0124 12007KT P6SM SKC FM010000 12009KT P6SM SKC"
-    let referenceDate = Calendar.current.date(from: .init(year: 2024, month: 3, day: 31, hour: 6))
-    let forecast = try await TAF.from(string: string, on: referenceDate)
+  func `parses a day of issue that the reference month does not have`() async throws {
+    let forecast = try await TAF.from(
+      string: "TAF EGLL 312320Z 0100/0206 09008KT CAVOK",
+      on: try iso8601("2026-11-01T00:10:00Z"),
+      as: .icao
+    )
+    #expect(forecast.originDate == (try iso8601("2026-10-31T23:20:00Z")))
+    #expect(
+      try forecast.groups.map { try dates(of: $0.period) }
+        == ["2026-11-01T00:00:00Z/2026-11-02T06:00:00Z"]
+    )
+  }
 
-    guard case .range(let period) = forecast.groups.first?.period else {
-      Issue.record("Expected first period to be of type .range")
-      return
-    }
-    #expect(period.end.month == 4)
-    #expect(period.end.day == 2)
-    #expect(period.end.hour == 0)
-    #expect(forecast.codedString == string)
+  @Test(arguments: ["2524/2618", "FM252400", "TEMPO 2524/2602", "PROB30 2524/2602"])
+  func `rejects hour 24 at the start of a period`(_ coded: String) {
+    #expect(throws: Error.self) { try TAF.Group.Period(coded: coded) }
   }
 
   @Test(arguments: ["PROB20 2515/2615", "PROB30 TEMPO", "PROB30"])
@@ -59,7 +131,7 @@ struct PeriodTests {
     )
 
     await #expect {
-      try await TAF.from(string: string, on: referenceDate)
+      try await TAF.from(string: string, on: referenceDate, as: .icao)
     } throws: { error in
       guard let swiftMETARError = error as? SwiftMETAR.Error,
         case .invalidPeriod = swiftMETARError

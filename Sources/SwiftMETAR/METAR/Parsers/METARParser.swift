@@ -1,188 +1,266 @@
 import Foundation
+import NumberKit
 
+/// Parses METARs strictly under the rules of a ``ReportStandard``: groups are
+/// taken in the standard's order, and one that has no place in it is an error.
 actor METARParser {
   static let shared = METARParser()
 
-  nonisolated private static let visibilityParser = warmed(VisibilityParser())
-  nonisolated private static let rvrParser = warmed(RVRParser())
-  nonisolated private static let weatherParser = warmed(WeatherParser())
-  nonisolated private static let conditionsParser = warmed(ConditionsParser())
-  nonisolated private static let temperatureParser = warmed(METARTemperatureParser())
-  nonisolated private static let altimeterParser = warmed(AltimeterParser())
-  nonisolated private static let dateParser = warmed(DayHourMinuteParser())
-  nonisolated private static let supplementaryParser = warmed(SupplementaryInformationParser())
-  nonisolated private static let trendParser = warmed(TrendParser())
+  private static let correctionLetter = GroupPattern(#/CC[A-Z]/#)
+
+  private static let correction: Substring = "COR"
+  private static let automated: Substring = "AUTO"
+  private static let missing: Substring = "NIL"
+  private static let CAVOK: Substring = "CAVOK"
+  private static let weatherNotObserved: Substring = "//"
+  private static let altimeterNotObserved = "Q////"
+
+  private static let tenMiles = Visibility.Value.statuteMiles(10)
+  private static let atLeastTenMiles = Visibility.greaterThan(tenMiles)
 
   private init() {}
 
-  /// Parses a METAR synchronously off the actor, using the shared warmed parsers.
-  /// Used by the synchronous `Codable` decode path.
+  /// Parses a METAR synchronously, off the actor.
   static func parseSynchronously(
-    _ codedMETAR: String,
+    _ text: String,
     on referenceDate: Date? = nil,
-    lenientRemarks: Bool = false
+    as standard: ReportStandard,
+    source: ReportSource = .original
   ) throws(Error) -> METAR {
-    let remarkParsers = RemarksParser.sharedParsers
-    func parseRemarks(
-      _ parts: inout [Substring],
-      _ date: DateComponents
-    ) throws(Error) -> ([RemarkEntry], String?) {
-      try RemarksParser.parse(
-        &parts,
-        using: remarkParsers,
-        date: date,
-        lenientRemarks: lenientRemarks
-      )
+    let grammar = standard.grammar.metar
+    var parts = ReportText.groups(of: text)
+    if standard == .icao, source == .aviationWeatherCenter { restoreCorrection(&parts) }
+
+    let issuance = parseIssuance(&parts)
+    let header = try parseHeader(&parts, grammar: grammar, referenceDate: referenceDate)
+    let body =
+      header.isMissing
+      ? .missing : try parseBody(&parts, grammar: grammar, observedAt: header.date)
+    if let group = parts.first { throw try Error.misplaced(group) }
+    if grammar.requiresEveryElement, !header.isMissing, let group = body.absentGroup {
+      throw .missingGroup(group)
     }
-
-    return try assemble(codedMETAR, referenceDate: referenceDate, parseRemarks: parseRemarks)
-  }
-
-  /// The isolation-free parsing core, shared by the async and synchronous paths.
-  /// It matches against the shared warmed component-parser singletons; only
-  /// `parseRemarks` differs between callers.
-  private static func assemble(
-    _ codedMETAR: String,
-    referenceDate: Date?,
-    parseRemarks: (_ parts: inout [Substring], _ date: DateComponents) throws(Error) -> (
-      [RemarkEntry], String?
-    )
-  ) throws(Error) -> METAR {
-    var parts = codedMETAR.split(separator: .whitespacesAndNewlines)
-    let issuance = try parseIssuance(&parts)
-    var isCorrected = consumeCorrection(&parts)
-    let stationID = try parseLocationID(&parts)
-    let date = try dateParser.parse(&parts, referenceDate: referenceDate)
-    let (observer, correctedInModifiers) = try parseModifiers(&parts)
-    isCorrected = isCorrected || correctedInModifiers
-    let wind = try orMissing(&parts, defaultValue: nil, WindParser.parse)
-
-    let visibility: Visibility?
-    let runwayViz: [RunwayVisibility]
-    let weather: [Weather]?
-    let conditions: [Condition]
-    if parts.first == "CAVOK" {
-      parts.removeFirst()
-      visibility = .greaterThan(.meters(9999))
-      runwayViz = []
-      weather = []
-      conditions = [.cavok]
-    } else {
-      visibility = try orMissing(&parts, defaultValue: nil, visibilityParser.parse)
-      runwayViz = try rvrParser.parse(&parts)
-      weather = try orMissing(&parts, defaultValue: nil, weatherParser.parse)
-      conditions = try orMissing(&parts, defaultValue: [], conditionsParser.parse)
-    }
-    let tempDewpoint = try orMissing(&parts, defaultValue: (nil, nil), temperatureParser.parse)
-    let altimeter = try orMissing(&parts, defaultValue: nil, altimeterParser.parseMETAR)
-    let supplementary = try supplementaryParser.parse(&parts)
-    let colorState = METAR.ColorState.parse(&parts)
-    let trends = try trendParser.parse(&parts, observedAt: date)
-    let (remarks, remarksString) = try parseRemarks(&parts, date)
 
     return METAR(
-      text: codedMETAR,
+      standard: standard,
+      text: text,
       issuance: issuance,
-      stationID: stationID,
-      calendarDate: date,
-      observer: observer,
-      isCorrected: isCorrected,
-      wind: wind,
-      visibility: visibility,
-      runwayVisibility: runwayViz,
-      weather: weather,
-      conditions: conditions,
-      temperature: tempDewpoint.0,
-      dewpoint: tempDewpoint.1,
-      altimeter: altimeter,
-      recentWeather: supplementary.recentWeather,
-      runwayWindshear: supplementary.runwayWindshear,
-      seaSurface: supplementary.seaSurface,
-      runwayStates: supplementary.runwayStates,
-      colorState: colorState,
-      trends: trends,
-      remarks: remarks,
-      remarksString: remarksString
+      stationID: header.stationID,
+      calendarDate: header.date,
+      isMissing: header.isMissing,
+      observer: header.observer,
+      isCorrected: header.isCorrected,
+      correctionLetter: header.correctionLetter,
+      wind: body.wind,
+      visibility: body.sky.visibility,
+      minimumVisibility: body.sky.minimumVisibility,
+      runwayVisibility: body.sky.runwayVisibility,
+      weather: body.sky.weather,
+      conditions: body.sky.conditions,
+      temperature: body.temperature?.int8,
+      isTemperatureMinusZero: body.temperature?.isMinusZero ?? false,
+      dewpoint: body.dewpoint?.int8,
+      isDewpointMinusZero: body.dewpoint?.isMinusZero ?? false,
+      altimeter: body.altimeter,
+      recentWeather: body.supplementary.recentWeather,
+      runwayWindshear: body.supplementary.runwayWindshear,
+      seaSurface: body.supplementary.seaSurface,
+      runwayStates: body.supplementary.runwayStates,
+      trends: body.trends,
+      remarks: body.remarks,
+      remarksString: body.remarksString
     )
   }
 
-  /// Parses one trend group with the shared trend parser, for `METAR.Trend.init(coded:)`.
-  static func parseTrend(
-    _ parts: inout [Substring],
-    observedAt: DateComponents
-  ) throws(Error) -> METAR.Trend? {
-    try trendParser.parseTrend(&parts, observedAt: observedAt)
+  /// Moves a `COR` that follows the time back before the station.
+  private static func restoreCorrection(_ parts: inout [Substring]) {
+    let stationIndex = parts.first.map(String.init).flatMap(METAR.Issuance.init) == nil ? 0 : 1
+    let correctionIndex = stationIndex + 2
+    guard parts.indices.contains(correctionIndex), parts[correctionIndex] == correction,
+      parts[stationIndex] != correction
+    else { return }
+    parts.insert(parts.remove(at: correctionIndex), at: stationIndex)
   }
 
-  private static func parseIssuance(_ parts: inout [String.SubSequence]) throws(Error)
-    -> METAR.Issuance
-  {
-    guard !parts.isEmpty else { throw Error.badFormat }
-
-    let typeCode = String(parts[0])
-    guard let type = METAR.Issuance(rawValue: typeCode) else {
+  private static func parseIssuance(_ parts: inout [Substring]) -> METAR.Issuance {
+    guard let issuance = parts.first.map(String.init).flatMap(METAR.Issuance.init) else {
       return .routine
     }
     parts.removeFirst()
-    return type
+    return issuance
   }
 
-  private static func consumeCorrection(_ parts: inout [String.SubSequence]) -> Bool {
-    guard parts.first == "COR" else { return false }
-    parts.removeFirst()
-    return true
-  }
-
-  /// Consumes the `COR` and `AUTO` modifiers that may follow the time, in either order.
-  private static func parseModifiers(_ parts: inout [String.SubSequence]) throws(Error)
-    -> (observer: METAR.Observer, isCorrected: Bool)
-  {
-    guard !parts.isEmpty else { throw Error.badFormat }
-
-    var observer = METAR.Observer.human
-    var isCorrected = false
-    while let modifier = parts.first {
-      switch modifier {
-        case "AUTO": observer = .automated
-        case "COR": isCorrected = true
-        default: return (observer, isCorrected)
-      }
-      parts.removeFirst()
-    }
-    return (observer, isCorrected)
-  }
-
-  private static func orMissing<T>(
+  private static func parseHeader(
     _ parts: inout [Substring],
-    defaultValue: T,
-    _ parser: (_ parts: inout [Substring]) throws(Error) -> T
-  ) throws(Error) -> T {
-    if parts.first == "M" {
-      parts.removeFirst()
-      return defaultValue
+    grammar: METARGrammar,
+    referenceDate: Date?
+  ) throws(Error) -> Header {
+    var isCorrected = grammar.correction == .beforeStation && parts.take(correction)
+    guard let stationID = try grammar.stationID.take(&parts) else {
+      throw try parts.first.map { group throws(Error) in try .misplaced(group) } ?? .badFormat
     }
-    return try parser(&parts)
+    let date = try ReportTimestamp.take(&parts, referenceDate: referenceDate)
+    let isMissing = grammar.allowsMissing && parts.take(missing)
+    let isAutomated = !isMissing && parts.take(automated)
+    if grammar.correction == .inPlaceOfAutomated, !isAutomated {
+      isCorrected = parts.take(correction)
+    }
+    let letter =
+      grammar.correction == .lettered
+      ? try correctionLetter.take(&parts).map { String($0.suffix(1)) } : nil
+
+    return .init(
+      stationID: stationID,
+      date: date,
+      isMissing: isMissing,
+      observer: isAutomated ? .automated : .human,
+      isCorrected: isCorrected || letter != nil,
+      correctionLetter: letter
+    )
   }
 
-  func parse(_ codedMETAR: String, on referenceDate: Date? = nil, lenientRemarks: Bool = false)
-    throws(Error) -> METAR
-  {
-    func parseRemarks(
-      _ parts: inout [Substring],
-      _ date: DateComponents
-    ) throws(Error) -> ([RemarkEntry], String?) {
-      try RemarksParser.parse(
-        &parts,
-        using: RemarksParser.sharedParsers,
-        date: date,
-        lenientRemarks: lenientRemarks
-      )
-    }
-
-    return try Self.assemble(
-      codedMETAR,
-      referenceDate: referenceDate,
-      parseRemarks: parseRemarks
+  private static func parseBody(
+    _ parts: inout [Substring],
+    grammar: METARGrammar,
+    observedAt date: DateComponents
+  ) throws(Error) -> Body {
+    let wind = try grammar.wind.take(&parts).map(Wind.init(coded:))
+    let sky = try parseSky(&parts, grammar: grammar)
+    let temperatures = try grammar.temperatures.take(&parts).map(METARTemperatureParser.parse)
+    let altimeterGroup = try grammar.altimeter.take(&parts)
+    let supplementary = try SupplementaryInformation(&parts, grammar: grammar)
+    let trends =
+      if let trend = grammar.trend {
+        try TrendParser(grammar: trend, observedAt: date).parse(&parts)
+      } else {
+        [METAR.Trend]()
+      }
+    let remarks = RemarksParser.takeSection(
+      &parts,
+      date: date,
+      decoding: grammar.decodesRemarks
     )
+
+    return .init(
+      wind: wind,
+      sky: sky,
+      temperature: temperatures?.temperature,
+      dewpoint: temperatures?.dewpoint,
+      altimeter: try parseAltimeter(altimeterGroup),
+      supplementary: supplementary,
+      trends: trends,
+      remarks: remarks?.entries ?? [],
+      remarksString: remarks?.text,
+      absentGroup: absentGroup(
+        wind: wind,
+        sky: sky,
+        hasTemperatures: temperatures != nil,
+        hasAltimeter: altimeterGroup != nil
+      )
+    )
+  }
+
+  private static func parseSky(
+    _ parts: inout [Substring],
+    grammar: METARGrammar
+  ) throws(Error) -> Sky {
+    if grammar.allowsCAVOK, parts.take(CAVOK) { return .cavok }
+
+    let visibility = try parseVisibility(&parts, grammar: grammar)
+    return .init(
+      visibility: visibility,
+      minimumVisibility: visibility == nil
+        ? nil
+        : try grammar.minimumVisibility?.take(&parts).map(DirectionalVisibility.init(coded:)),
+      runwayVisibility: try grammar.runwayVisibility
+        .takeAll(&parts, limit: grammar.maxRunwayVisibilities ?? .max)
+        .map(RunwayVisibility.init(coded:)),
+      weather: grammar.weather.allowsNotObserved && parts.take(weatherNotObserved)
+        ? nil : try grammar.weather.take(&parts),
+      conditions: try grammar.sky.take(&parts)
+    )
+  }
+
+  private static func parseVisibility(
+    _ parts: inout [Substring],
+    grammar: METARGrammar
+  ) throws(Error) -> Visibility? {
+    let visibility = try grammar.visibility.take(&parts).map(Visibility.init(coded:))
+    guard grammar.reportsVisibilityBeyondTenMiles, visibility == atLeastTenMiles else {
+      return visibility
+    }
+    return .equal(tenMiles)
+  }
+
+  private static func parseAltimeter(_ group: String?) throws(Error) -> Altimeter? {
+    guard let group, group != altimeterNotObserved else { return nil }
+    return try Altimeter(coded: group)
+  }
+
+  /// The first of the main elements of an observation that has no group, not even
+  /// one of slashes.
+  private static func absentGroup(
+    wind: Wind?,
+    sky: Sky,
+    hasTemperatures: Bool,
+    hasAltimeter: Bool
+  ) -> Error.RequiredGroup? {
+    if wind == nil { return .wind }
+    if sky.visibility == nil { return .visibility }
+    if sky.conditions.isEmpty { return .clouds }
+    if !hasTemperatures { return .temperature }
+    return hasAltimeter ? nil : .altimeter
+  }
+
+  func parse(
+    _ text: String,
+    on referenceDate: Date?,
+    as standard: ReportStandard,
+    source: ReportSource
+  ) throws(Error) -> METAR {
+    try Self.parseSynchronously(text, on: referenceDate, as: standard, source: source)
+  }
+
+  /// What identifies a report, through its `AUTO` and correction modifiers.
+  private struct Header {
+    let stationID: String
+    let date: DateComponents
+    let isMissing: Bool
+    let observer: METAR.Observer
+    let isCorrected: Bool
+    let correctionLetter: String?
+  }
+
+  /// The observation, after the header.
+  private struct Body {
+
+    /// The body of a report that says nothing was observed.
+    static let missing = Self()
+
+    var wind: Wind?
+    var sky = Sky()
+    var temperature: CodedTemperature?
+    var dewpoint: CodedTemperature?
+    var altimeter: Altimeter?
+    var supplementary = SupplementaryInformation()
+    var trends = [METAR.Trend]()
+    var remarks = [RemarkEntry]()
+    var remarksString: String?
+    var absentGroup: Error.RequiredGroup?
+  }
+
+  /// The groups that `CAVOK` replaces.
+  private struct Sky {
+    static let cavok = Self(
+      visibility: .greaterThan(.meters(9999)),
+      weather: [],
+      conditions: [.cavok]
+    )
+
+    var visibility: Visibility?
+    var minimumVisibility: DirectionalVisibility?
+    var runwayVisibility = [RunwayVisibility]()
+    var weather: [Weather]?
+    var conditions = [Condition]()
   }
 }

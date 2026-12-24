@@ -16,12 +16,12 @@ final class TurbulenceParser: WarmableParser, @unchecked Sendable {
         $0.first!
       }
       Capture(as: baseRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! * 100
       }
       Capture(as: depthRef) {
-        .digit
+        .ASCIIDigit
       } transform: {
         .init($0)! * 1000
       }

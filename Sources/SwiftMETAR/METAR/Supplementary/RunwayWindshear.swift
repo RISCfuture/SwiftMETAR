@@ -7,51 +7,46 @@ extension METAR {
     /// Wind shear affects every runway (`WS ALL RWY`).
     case allRunways
 
-    /// Wind shear affects a single runway (`WS R21`). The associated value is
-    /// the runway's ID, e.g. `"21"` or `"03L"`.
+    /// Wind shear affects a single runway (`WS R21`, or `WS RWY21` in Canada).
+    /// The associated value is the runway's ID, e.g. `"21"` or `"03L"`.
     case runway(String)
   }
 }
 
 extension METAR.RunwayWindshear: CodedRepresentable {
-  private static let keyword: Substring = "WS"
-  private static let allRunwaysWords: [Substring] = ["ALL", "RWY"]
+  private static let allRunwaysCode = "WS ALL RWY"
+
+  /// What comes before the runway's ID. The longer prefix contains the shorter.
+  private static let runwayPrefixes = ["WS RWY", "WS R"]
 
   /// The coded representation of this wind shear report: `"WS R21"` or
   /// `"WS ALL RWY"`.
-  public var codedString: String {
-    switch self {
-      case .allRunways: "WS ALL RWY"
-      case .runway(let runwayID): "WS R\(runwayID)"
-    }
-  }
+  public var codedString: String { codedString(as: .icao) }
 
   /**
-   Parses a coded runway wind shear group, e.g. `"WS R21"` or `"WS ALL RWY"`.
+   Parses a coded runway wind shear group, e.g. `"WS R21"`, `"WS RWY21"`, or
+   `"WS ALL RWY"`.
 
    - Parameter coded: The coded group, which must contain exactly one report.
    - Throws: ``Error/badFormat`` if `coded` is not a single valid group.
    */
   public init(coded: String) throws(Error) {
-    var parts = coded.split(whereSeparator: \.isWhitespace)
-    guard let value = Self.parse(&parts), parts.isEmpty else { throw Error.badFormat }
-    self = value
+    if coded == Self.allRunwaysCode {
+      self = .allRunways
+      return
+    }
+    guard let prefix = Self.runwayPrefixes.first(where: coded.hasPrefix),
+      case let runwayID = coded.dropFirst(prefix.count),
+      RunwayDesignator.isValid(runwayID)
+    else { throw Error.badFormat }
+    self = .runway(String(runwayID))
   }
 
-  /// Consumes a wind shear group from the front of `parts`, if there is one.
-  static func parse(_ parts: inout [Substring]) -> Self? {
-    guard parts.first == keyword else { return nil }
-
-    let operand = parts.dropFirst()
-    if operand.starts(with: allRunwaysWords) {
-      parts.removeFirst(1 + allRunwaysWords.count)
-      return .allRunways
+  /// The coded representation of this report in the spelling of a standard.
+  func codedString(as standard: ReportStandard) -> String {
+    switch self {
+      case .allRunways: Self.allRunwaysCode
+      case .runway(let runwayID): standard == .canada ? "WS RWY\(runwayID)" : "WS R\(runwayID)"
     }
-
-    guard let designator = operand.first, designator.first == "R",
-      RunwayDesignator.isValid(designator.dropFirst())
-    else { return nil }
-    parts.removeFirst(2)
-    return .runway(String(designator.dropFirst()))
   }
 }

@@ -1,6 +1,20 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ at unknown speed" : {
+      "comment" : "winds (heading at unknown speed)"
+    },
+    "%@ to the %@" : {
+      "comment" : "visibility in a direction",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to the %2$@"
+          }
+        }
+      }
+    },
     "%@ – %@" : {
       "comment" : "visibility",
       "localizations" : {
@@ -29,9 +43,6 @@
     "all runways" : {
       "comment" : "runway state location\nrunway windshear"
     },
-    "amber" : {
-      "comment" : "military color state color"
-    },
     "at %@" : {
       "comment" : "trend time"
     },
@@ -51,9 +62,6 @@
     },
     "becoming: %@" : {
       "comment" : "METAR trend"
-    },
-    "blue" : {
-      "comment" : "military color state color"
     },
     "braking action good" : {
       "comment" : "runway friction"
@@ -126,6 +134,9 @@
         }
       }
     },
+    "Canadian" : {
+      "comment" : "report standard"
+    },
     "clear and dry" : {
       "comment" : "runway deposit"
     },
@@ -140,6 +151,9 @@
     },
     "compacted or rolled snow" : {
       "comment" : "runway deposit"
+    },
+    "condition not observed" : {
+      "comment" : "runway state"
     },
     "contaminants cleared" : {
       "comment" : "runway state"
@@ -171,8 +185,20 @@
     "dry snow" : {
       "comment" : "runway deposit"
     },
+    "FAA" : {
+      "comment" : "report standard"
+    },
     "few clouds at unknown height" : {
       "comment" : "sky condition"
+    },
+    "forecast in effect" : {
+      "comment" : "TAF status"
+    },
+    "forecast is cancelled from %@" : {
+      "comment" : "TAF status (date range)"
+    },
+    "forecast is missing" : {
+      "comment" : "TAF status"
     },
     "friction coefficient %@" : {
       "comment" : "runway friction"
@@ -191,28 +217,17 @@
     "frozen ruts or ridges" : {
       "comment" : "runway deposit"
     },
-    "green" : {
-      "comment" : "military color state color"
-    },
     "high" : {
       "comment" : "state of sea"
+    },
+    "ICAO" : {
+      "comment" : "report standard"
     },
     "ice" : {
       "comment" : "runway deposit"
     },
     "indefinite ceiling; vertical visibility unknown" : {
       "comment" : "sky condition"
-    },
-    "%@ %@ %@ in the vicinity" : {
-      "comment" : "weather phenomena (intensity, descriptor, phenomena)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ %2$@ %3$@ in the vicinity"
-          }
-        }
-      }
     },
     "%@ %@ at %@" : {
       "comment" : "obscurstion remark (coverage, type, height)",
@@ -259,7 +274,7 @@
       }
     },
     "%@ %@ in the vicinity" : {
-      "comment" : "weather phenomena (descriptor, phenomena)\nweather phenomena (intensity, phenomena)",
+      "comment" : "weather phenomena (descriptor, phenomena)",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -377,20 +392,23 @@
     "%@ inoperative" : {
       "comment" : "sensor inoperative remark"
     },
+    "more than %@" : {
+      "comment" : "wind speed above the reportable maximum"
+    },
     "no clouds detected" : {
       "comment" : "sky condition"
     },
     "no significant change" : {
       "comment" : "METAR trend"
     },
+    "not observed" : {
+      "comment" : "winds"
+    },
     "overcast clouds at unknown height" : {
       "comment" : "sky condition"
     },
     "phenomenal" : {
       "comment" : "state of sea"
-    },
-    "red" : {
-      "comment" : "military color state color"
     },
     "rime or frost" : {
       "comment" : "runway deposit"
@@ -403,9 +421,6 @@
     },
     "runway not operational due to snow, slush, ice, or clearance" : {
       "comment" : "runway deposit depth"
-    },
-    "%@ (runway unusable)" : {
-      "comment" : "military color state (color), black prefix"
     },
     "scattered clouds at unknown height" : {
       "comment" : "sky condition"
@@ -447,6 +462,20 @@
     "type not observed" : {
       "comment" : "ceiling type"
     },
+    "unknown direction at %@" : {
+      "comment" : "winds (unknown direction at speed)"
+    },
+    "unknown direction at %@ gusting %@" : {
+      "comment" : "winds (unknown direction at speed gusting)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "unknown direction at %1$@ gusting %2$@"
+          }
+        }
+      }
+    },
     "until %@" : {
       "comment" : "trend time"
     },
@@ -460,6 +489,9 @@
           }
         }
       }
+    },
+    "variable at unknown speed" : {
+      "comment" : "winds"
     },
     "very high" : {
       "comment" : "state of sea"
@@ -654,7 +686,7 @@
     "clear" : {
       "comment" : "icing intensity"
     },
-    "clear below 12,000 ft." : {
+    "clear below %@" : {
       "comment" : "sky condition"
     },
     "clear icing" : {
@@ -677,9 +709,6 @@
     },
     "corrected" : {
       "comment" : "TAF issuance"
-    },
-    "corrected issuance" : {
-      "comment" : "METAR observer type"
     },
     "correction issued" : {
       "comment" : "remark"
@@ -1277,18 +1306,7 @@
       "comment" : "direction"
     },
     "temperature %@" : {
-      "comment" : "forecast temperature\nremark\nsea surface conditions"
-    },
-    "temperature %@ at %@" : {
-      "comment" : "forecast temperature",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "temperature %1$@ at %2$@"
-          }
-        }
-      }
+      "comment" : "remark\nsea surface conditions"
     },
     "temperature %@, dewpoint %@" : {
       "comment" : "remark",
@@ -1328,7 +1346,7 @@
     "tower visibility" : {
       "comment" : "visibility sourcer"
     },
-    "towering cumulonimbus" : {
+    "towering cumulus" : {
       "comment" : "ceiling type"
     },
     "trace or no icing" : {
@@ -1385,6 +1403,17 @@
     "volcanic ash" : {
       "comment" : "weather phenomenon"
     },
+    "volcanic ash from %@ to %@" : {
+      "comment" : "volcanic ash layer (base, top)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "volcanic ash from %1$@ to %2$@"
+          }
+        }
+      }
+    },
     "W" : {
       "comment" : "direction"
     },
@@ -1399,9 +1428,6 @@
     },
     "wet snow" : {
       "comment" : "runway deposit"
-    },
-    "white" : {
-      "comment" : "military color state color"
     },
     "wind data estimated" : {
       "comment" : "remark"
@@ -1456,15 +1482,6 @@
     },
     "winds change to %@ after <unknown>" : {
       "comment" : "remark"
-    },
-    "yellow" : {
-      "comment" : "military color state color"
-    },
-    "yellow 1" : {
-      "comment" : "military color state color"
-    },
-    "yellow 2" : {
-      "comment" : "military color state color"
     }
   },
   "version" : "1.0"

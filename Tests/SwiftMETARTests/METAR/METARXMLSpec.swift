@@ -1,511 +1,125 @@
 import Foundation
-import NumberKit
 import Testing
 
 @testable import SwiftMETAR
 
 @Suite
 struct METARXMLTests {
-  @Test
-  func `parses a basic METAR`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <raw_text>METAR KOKC 011955Z AUTO 22015G25KT 3/4SM +TSRA BR OVC010CB 18/16 A2992</raw_text>
-        <metar_type>METAR</metar_type>
-        <station_id>KOKC</station_id>
-        <observation_time>2024-01-01T19:55:00Z</observation_time>
-        <quality_control_flags>
-          <auto>TRUE</auto>
-        </quality_control_flags>
-        <wind_dir_degrees>220</wind_dir_degrees>
-        <wind_speed_kt>15</wind_speed_kt>
-        <wind_gust_kt>25</wind_gust_kt>
-        <visibility_statute_mi>0.75</visibility_statute_mi>
-        <wx_string>+TSRA BR</wx_string>
-        <sky_condition sky_cover="OVC" cloud_base_ft_agl="1000" cloud_type="CB"/>
-        <temp_c>18.0</temp_c>
-        <dewpoint_c>16.0</dewpoint_c>
-        <altim_in_hg>29.92</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
+  private static let time = "2024-01-01T19:55:00Z"
 
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    #expect(metars.count == 1)
-    let metar = metars[0]
-
-    #expect(metar.stationID == "KOKC")
-    #expect(metar.issuance == .routine)
-    #expect(metar.observer == .automated)
-    #expect(metar.wind == .direction(220, speed: .knots(15), gust: .knots(25)))
-    #expect(metar.visibility == .equal(.statuteMilesDecimal(0.75)))
-    #expect(metar.conditions == [.overcast(1000, type: .cumulonimbus)])
-    #expect(metar.temperature == 18)
-    #expect(metar.dewpoint == 16)
-    #expect(metar.altimeter == .inHg(2992))
-    #expect(metar.runwayVisibility.isEmpty)
-    #expect(metar.remarks.isEmpty)
-    #expect(metar.remarksString == nil)
+  private func parse(
+    _ entries: [[String: String]],
+    as standard: ReportStandard
+  ) async -> [XMLParseResult<METAR>] {
+    await METAR.from(xml: cacheXML("METAR", entries: entries), as: standard)
+      .reduce(into: []) { $0.append($1) }
   }
 
   @Test
-  func `parses a SPECI report`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <raw_text>SPECI KJFK 021530Z 36010KT 10SM FEW250 25/18 A3001</raw_text>
-        <metar_type>SPECI</metar_type>
-        <station_id>KJFK</station_id>
-        <observation_time>2024-01-02T15:30:00Z</observation_time>
-        <wind_dir_degrees>360</wind_dir_degrees>
-        <wind_speed_kt>10</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="FEW" cloud_base_ft_agl="25000"/>
-        <temp_c>25.0</temp_c>
-        <dewpoint_c>18.0</dewpoint_c>
-        <altim_in_hg>30.01</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
+  func `parses the raw text of each entry`() async throws {
+    let texts = [
+      "METAR KOKC 011955Z AUTO 22015G25KT 3/4SM R17L/2600FT +TSRA BR OVC010CB 18/16 A2992 RMK AO2",
+      "SPECI KJFK 311530Z 36010KT 10SM FEW250 25/18 A3001"
+    ]
+    let results = await parse(
+      [
+        [
+          "raw_text": texts[0], "station_id": "KOKC", "observation_time": Self.time,
+          "visibility_statute_mi": "0.75"
+        ],
+        ["raw_text": texts[1], "observation_time": "2023-12-31T15:30:00.000Z"]
+      ],
+      as: .faa
+    )
+    let metars = try results.map { try $0.get() }
 
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    #expect(metars.count == 1)
-    let metar = metars[0]
-
-    #expect(metar.issuance == .special)
-    #expect(metar.observer == .human)
+    #expect(metars.map(\.text) == texts)
+    #expect(metars.map(\.codedString) == texts)
+    #expect(metars.map(\.standard) == [.faa, .faa])
+    #expect(
+      metars.map(\.date) == [
+        try Date(Self.time, strategy: .iso8601),
+        try Date("2023-12-31T15:30:00Z", strategy: .iso8601)
+      ]
+    )
   }
 
   @Test
-  func `parses calm winds`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KDEN</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>0</wind_dir_degrees>
-        <wind_speed_kt>0</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="CLR"/>
-        <temp_c>5.0</temp_c>
-        <dewpoint_c>-2.0</dewpoint_c>
-        <altim_in_hg>30.12</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
+  func `parses a correction as aviationweather.gov writes it`() async throws {
+    let text = "METAR EGLL 011950Z COR AUTO 24010KT 9999 NCD 08/06 Q1021"
+    let results = await parse([["raw_text": text, "observation_time": Self.time]], as: .icao)
+    let metar = try #require(results.first).get()
 
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    #expect(metars.count == 1)
-    let metar = metars[0]
-
-    #expect(metar.wind == .calm)
-    #expect(metar.conditions == [.clear])
-    #expect(metar.temperature == 5)
-    #expect(metar.dewpoint == -2)
-  }
-
-  @Test
-  func `parses a corrected automated report`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KORD</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <quality_control_flags>
-          <corrected>TRUE</corrected>
-          <auto>TRUE</auto>
-        </quality_control_flags>
-        <wind_dir_degrees>180</wind_dir_degrees>
-        <wind_speed_kt>5</wind_speed_kt>
-        <visibility_statute_mi>6+</visibility_statute_mi>
-        <sky_condition sky_cover="SCT" cloud_base_ft_agl="5000"/>
-        <temp_c>20.0</temp_c>
-        <dewpoint_c>15.0</dewpoint_c>
-        <altim_in_hg>29.88</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    let metar = metars[0]
     #expect(metar.isCorrected)
-    #expect(metar.observer == .automated)
-    #expect(metar.visibility == .greaterThan(.statuteMilesDecimal(6)))
+    #expect(metar.text == text)
   }
 
   @Test
-  func `parses low visibility below the M1/4SM threshold`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KLNP</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>350</wind_dir_degrees>
-        <wind_speed_kt>7</wind_speed_kt>
-        <visibility_statute_mi>0.25</visibility_statute_mi>
-        <wx_string>FZFG</wx_string>
-        <sky_condition sky_cover="OVC" cloud_base_ft_agl="100"/>
-        <temp_c>-5.0</temp_c>
-        <dewpoint_c>-5.0</dewpoint_c>
-        <altim_in_hg>30.10</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    // M1/4SM is the minimum reportable visibility; XML loses the "M" prefix
-    // so we assume visibility <= 1/4 SM is "less than"
-    let metar = metars[0]
-    #expect(metar.visibility == .lessThan(.statuteMiles(Ratio(1, 4))))
+  func `parses raw text in CDATA`() async throws {
+    let text = "METAR EGLL 011950Z 24010KT CAVOK 08/06 Q1021"
+    let results = await parse(
+      [["raw_text": "<![CDATA[\(text)]]>", "observation_time": Self.time]],
+      as: .icao
+    )
+    #expect(try results.map { try $0.get().text } == [text])
   }
 
   @Test
-  func `parses vertical visibility`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KSFO</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>0</wind_dir_degrees>
-        <wind_speed_kt>3</wind_speed_kt>
-        <visibility_statute_mi>0.25</visibility_statute_mi>
-        <vert_vis_ft>200</vert_vis_ft>
-        <temp_c>12.0</temp_c>
-        <dewpoint_c>12.0</dewpoint_c>
-        <altim_in_hg>30.05</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
+  func `fails after the last whole entry if the XML is cut off`() async throws {
+    let text = "METAR EGLL 011950Z 24010KT CAVOK 08/06 Q1021"
+    let entry = ["raw_text": text, "observation_time": Self.time]
+    let xml = cacheXML("METAR", entries: [entry, entry])
+    let end = try #require(xml.range(of: Data("</METAR>".utf8), options: .backwards))
+    let results = await METAR.from(xml: xml[..<end.lowerBound], as: .icao)
+      .reduce(into: []) { $0.append($1) }
 
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    let metar = metars[0]
-    #expect(metar.conditions == [.indefinite(200)])
+    try #require(results.count == 2)
+    #expect(try results[0].get().text == text)
+    #expect(throws: (any Swift.Error).self) { try results[1].get() }
+    if case .failure(_, let rawText) = results[1] { #expect(rawText == text) }
   }
 
-  @Test
-  func `parses multiple METARs`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KORD</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>180</wind_dir_degrees>
-        <wind_speed_kt>10</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="SKC"/>
-        <temp_c>20.0</temp_c>
-        <dewpoint_c>10.0</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      <METAR>
-        <station_id>KJFK</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>270</wind_dir_degrees>
-        <wind_speed_kt>8</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="FEW" cloud_base_ft_agl="3000"/>
-        <temp_c>22.0</temp_c>
-        <dewpoint_c>14.0</dewpoint_c>
-        <altim_in_hg>29.95</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    #expect(metars.count == 2)
-    #expect(metars[0].stationID == "KORD")
-    #expect(metars[1].stationID == "KJFK")
-  }
-
-  @Test
-  func `throws on a missing station ID`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>180</wind_dir_degrees>
-        <wind_speed_kt>10</wind_speed_kt>
-      </METAR>
-      </data></response>
-      """
-
-    var results = [XMLParseResult<METAR>]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      results.append(result)
-    }
+  @Test(arguments: ["", "Service Unavailable"])
+  func `fails input that is not XML`(_ input: String) async {
+    let results = await METAR.from(xml: Data(input.utf8), as: .icao)
+      .reduce(into: []) { $0.append($1) }
 
     #expect(results.count == 1)
-    guard case .failure(let error, _) = results[0] else {
-      Issue.record("Expected failure")
-      return
-    }
-    #expect(error as? SwiftMETAR.Error == .badFormat)
+    #expect(throws: (any Swift.Error).self) { try results.first?.get() }
   }
 
-  @Test
-  func `reports error on invalid observation time`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KORD</station_id>
-        <observation_time>not-a-date</observation_time>
-        <wind_dir_degrees>180</wind_dir_degrees>
-        <wind_speed_kt>10</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="SKC"/>
-        <temp_c>20.0</temp_c>
-        <dewpoint_c>10.0</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
+  @Test(
+    arguments: [
+      (["observation_time": time], .badFormat),
+      (
+        ["raw_text": "METAR KOKC 011955Z 22015KT 10SM CLR 18/16 A2992"],
+        .invalidDate("")
+      ),
+      (
+        [
+          "raw_text": "METAR KOKC 011955Z 22015KT 10SM CLR 18/16 A2992",
+          "observation_time": "yesterday"
+        ], .invalidDate("yesterday")
+      ),
+      (
+        [
+          "raw_text": "METAR EGLL 011950Z 24010KT CAVOK 08/06 Q1021", "observation_time": time
+        ], .unexpectedGroup("CAVOK")
+      )
+    ] as [([String: String], SwiftMETAR.Error)]
+  )
+  func `fails an entry it cannot parse and goes on`(
+    _ entry: [String: String],
+    _ error: SwiftMETAR.Error
+  ) async throws {
+    let valid = [
+      "raw_text": "METAR KSFO 011956Z 24010KT 10SM CLR 08/06 A2992", "observation_time": Self.time
+    ]
+    let results = await parse([entry, valid], as: .faa)
 
-    var results = [XMLParseResult<METAR>]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      results.append(result)
-    }
-
-    #expect(results.count == 1)
-    guard case .failure(let error, _) = results[0] else {
-      Issue.record("Expected failure")
-      return
-    }
-    #expect(error as? SwiftMETAR.Error == .invalidDate("not-a-date"))
-  }
-
-  @Test
-  func `reports error on invalid visibility`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KORD</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>180</wind_dir_degrees>
-        <wind_speed_kt>10</wind_speed_kt>
-        <visibility_statute_mi>abc</visibility_statute_mi>
-        <sky_condition sky_cover="SKC"/>
-        <temp_c>20.0</temp_c>
-        <dewpoint_c>10.0</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var results = [XMLParseResult<METAR>]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      results.append(result)
-    }
-
-    #expect(results.count == 1)
-    guard case .failure(let error, _) = results[0] else {
-      Issue.record("Expected failure")
-      return
-    }
-    #expect(error as? SwiftMETAR.Error == .invalidVisibility("abc"))
-  }
-
-  @Test
-  func `parses weather phenomena from the wx string`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KATL</station_id>
-        <observation_time>2024-01-01T18:00:00Z</observation_time>
-        <wind_dir_degrees>240</wind_dir_degrees>
-        <wind_speed_kt>12</wind_speed_kt>
-        <visibility_statute_mi>3</visibility_statute_mi>
-        <wx_string>-RA BR</wx_string>
-        <sky_condition sky_cover="BKN" cloud_base_ft_agl="1500"/>
-        <sky_condition sky_cover="OVC" cloud_base_ft_agl="3000"/>
-        <temp_c>15.0</temp_c>
-        <dewpoint_c>14.0</dewpoint_c>
-        <altim_in_hg>29.85</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    let metar = metars[0]
-    #expect(metar.weather != nil)
-    #expect(metar.weather?.count == 2)
-    #expect(metar.weather?[0].intensity == .light)
-    #expect(metar.weather?[0].phenomena == [.rain])
-    #expect(metar.weather?[1].phenomena == [.mist])
-
-    #expect(metar.conditions.count == 2)
-    #expect(metar.conditions[0] == .broken(1500))
-    #expect(metar.conditions[1] == .overcast(3000))
-  }
-
-  @Test
-  func `parses variable winds with direction 0 and a speed greater than 0`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KLAX</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>0</wind_dir_degrees>
-        <wind_speed_kt>5</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="SKC"/>
-        <temp_c>20.0</temp_c>
-        <dewpoint_c>12.0</dewpoint_c>
-        <altim_in_hg>30.10</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    let metar = metars[0]
-    #expect(metar.wind == .variable(speed: .knots(5)))
-  }
-
-  @Test
-  func `rounds half-degree temperatures toward zero`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KBOS</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>90</wind_dir_degrees>
-        <wind_speed_kt>8</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="FEW" cloud_base_ft_agl="10000"/>
-        <temp_c>18.9</temp_c>
-        <dewpoint_c>-3.4</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    // Normal rounding for non-.5 values
-    let metar = metars[0]
-    #expect(metar.temperature == 19)  // 18.9 → 19
-    #expect(metar.dewpoint == -3)  // -3.4 → -3
-  }
-
-  @Test
-  func `rounds 5 values toward zero to match the METAR format`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KTEST</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>90</wind_dir_degrees>
-        <wind_speed_kt>8</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="CLR"/>
-        <temp_c>12.5</temp_c>
-        <dewpoint_c>-4.5</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    // METAR rounds .5 toward zero: 12.5 → 12, -4.5 → -4
-    let metar = metars[0]
-    #expect(metar.temperature == 12)
-    #expect(metar.dewpoint == -4)
-  }
-
-  @Test
-  func `parses the raw text`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <raw_text>METAR KORD 011955Z 22010KT 10SM FEW250 20/10 A3000</raw_text>
-        <station_id>KORD</station_id>
-        <observation_time>2024-01-01T19:55:00Z</observation_time>
-        <wind_dir_degrees>220</wind_dir_degrees>
-        <wind_speed_kt>10</wind_speed_kt>
-        <visibility_statute_mi>10</visibility_statute_mi>
-        <sky_condition sky_cover="FEW" cloud_base_ft_agl="25000"/>
-        <temp_c>20.0</temp_c>
-        <dewpoint_c>10.0</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    #expect(metars[0].text == "METAR KORD 011955Z 22010KT 10SM FEW250 20/10 A3000")
-  }
-
-  @Test
-  func `parses OVX vertical visibility from the sky condition`() async throws {
-    let xml = """
-      <response><data>
-      <METAR>
-        <station_id>KSFO</station_id>
-        <observation_time>2024-01-01T12:00:00Z</observation_time>
-        <wind_dir_degrees>0</wind_dir_degrees>
-        <wind_speed_kt>0</wind_speed_kt>
-        <visibility_statute_mi>0.25</visibility_statute_mi>
-        <sky_condition sky_cover="OVX"/>
-        <vert_vis_ft>100</vert_vis_ft>
-        <temp_c>10.0</temp_c>
-        <dewpoint_c>10.0</dewpoint_c>
-        <altim_in_hg>30.00</altim_in_hg>
-      </METAR>
-      </data></response>
-      """
-
-    var metars = [METAR]()
-    for await result in METAR.from(xml: xml.data(using: .utf8)!) {
-      metars.append(try result.get())
-    }
-
-    #expect(metars[0].conditions == [.indefinite(100)])
+    try #require(results.count == 2)
+    #expect(throws: error) { try results[0].get() }
+    if case .failure(_, let text) = results[0] { #expect(text == entry["raw_text"]) }
+    #expect(try results[1].get().stationID == "KSFO")
   }
 }

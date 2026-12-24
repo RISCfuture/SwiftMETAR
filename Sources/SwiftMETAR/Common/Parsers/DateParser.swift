@@ -2,24 +2,16 @@ import Foundation
 import RegexBuilder
 
 final class DayHourMinuteParser: WarmableParser, @unchecked Sendable {
-  private let dateRef = Reference<(UInt8, UInt8, UInt8)>()
+  private let dateRef = Reference<DayAndTime>()
 
   lazy var rx = Regex {
     Capture(as: dateRef) {
-      Repeat(.digit, count: 6)
+      Repeat(.ASCIIDigit, count: 6)
     } transform: { string in
-      let dayRange = string.startIndex...string.index(string.startIndex, offsetBy: 1)
-      let hourRange =
-        string.index(string.startIndex, offsetBy: 2)...string.index(string.startIndex, offsetBy: 3)
-      let minuteRange =
-        string.index(string.startIndex, offsetBy: 4)...string.index(string.startIndex, offsetBy: 5)
+      let fields = String(string).partition(by: 2).compactMap { UInt8($0) }
+      guard fields.count == 3 else { throw Error.invalidDate(String(string)) }
 
-      guard let day = UInt8(string[dayRange]),
-        var hour = UInt8(string[hourRange]),
-        let minute = UInt8(string[minuteRange])
-      else { throw Error.invalidDate(String(string)) }
-
-      return (day, hour, minute)
+      return DayAndTime(day: fields[0], hour: fields[1], minute: fields[2])
     }
     Optionally("Z")
   }
@@ -36,6 +28,8 @@ final class DayHourMinuteParser: WarmableParser, @unchecked Sendable {
     _ = try? anchoredRx.wholeMatch(in: "")
   }
 
+  /// Parses the date at the front of `parts`, which is in the month of `referenceDate`,
+  /// or the current month if there is none.
   func parse(_ parts: inout [String.SubSequence], referenceDate: Date? = nil) throws(Error)
     -> DateComponents
   {
@@ -45,114 +39,50 @@ final class DayHourMinuteParser: WarmableParser, @unchecked Sendable {
     guard let match = try anchoredRx.wholeMatch(in: dateStr) else {
       throw Error.invalidDate(dateStr)
     }
-    return try parse(match: match, referenceDate: referenceDate, originalString: dateStr)
+    return try parse(
+      match: match,
+      in: .sameMonth(as: referenceDate ?? Date()),
+      originalString: dateStr
+    )
   }
 
-  func matchesNext(_ parts: [String.SubSequence]) throws(Error) -> Bool {
-    guard let str = parts.first else { return false }
-    return try anchoredRx.matches(String(str))
-  }
-
-  func parse<T>(match: Regex<T>.Match, referenceDate: Date? = nil, originalString: String)
-    throws(Error)
-    -> DateComponents
-  {
-    var (day, hour, minute) = match[dateRef]
-    var addDay = false
-    if hour == 24 {
-      hour = 0
-      addDay = true
-    }
-
-    guard
-      let components = applyComponents(
-        .init(timeZone: zulu, day: Int(day), hour: Int(hour), minute: Int(minute)),
-        within: .month,
-        ofDate: referenceDate ?? Date()
-      )
-    else {
+  /// Resolves the date in a match of ``rx``.
+  func parse<T>(
+    match: Regex<T>.Match,
+    in month: DayAndTime.MonthRule,
+    originalString: String
+  ) throws(Error) -> DateComponents {
+    guard let components = match[dateRef].resolved(month) else {
       throw Error.invalidDate(originalString)
     }
-
-    if addDay {
-      guard let day = zuluCal.date(from: components),
-        let nextDay = zuluCal.date(byAdding: .day, value: 1, to: day)
-      else {
-        throw Error.invalidDate(originalString)
-      }
-      return zuluCal.dateComponents(in: zulu, from: nextDay)
-    }
-
     return components
   }
 }
 
 class DayHourParser {
-  /// The longest a TAF is valid: 30 hours.
-  private static let longestPeriod: TimeInterval = 30 * 60 * 60
-
-  private let dateRef = Reference<(UInt8, UInt8)>()
+  private let dateRef = Reference<DayAndTime>()
 
   lazy var rx = Regex {
     Capture(as: dateRef) {
-      Repeat(.digit, count: 4)
+      Repeat(.ASCIIDigit, count: 4)
     } transform: { string in
-      let dayRange = string.startIndex...string.index(string.startIndex, offsetBy: 1)
-      let hourRange =
-        string.index(string.startIndex, offsetBy: 2)...string.index(string.startIndex, offsetBy: 3)
+      let fields = String(string).partition(by: 2).compactMap { UInt8($0) }
+      guard fields.count == 2 else { throw Error.invalidDate(String(string)) }
 
-      guard let day = UInt8(string[dayRange]) else { throw Error.invalidDate(String(string)) }
-      guard var hour = UInt8(string[hourRange]) else { throw Error.invalidDate(String(string)) }
-
-      return (day, hour)
+      return DayAndTime(day: fields[0], hour: fields[1])
     }
   }
 
-  /// Resolves a day and hour within the month of `referenceDate`. A time that
-  /// falls before `afterDate` is taken to be in the next month if that makes for
-  /// a possible forecast period.
+  /// Resolves the date in a match of ``rx``.
   func parse<T>(
     match: Regex<T>.Match,
-    referenceDate: Date? = nil,
-    afterDate afterDateComponents: DateComponents? = nil,
-    originalString string: String
-  ) throws(Error) -> DateComponents {
-    var (day, hour) = match[dateRef]
-    var addDay = false
-    if hour == 24 {
-      hour = 0
-      addDay = true
-    }
-
-    guard
-      let components = applyComponents(
-        .init(timeZone: zulu, day: Int(day), hour: Int(hour)),
-        within: .month,
-        ofDate: referenceDate ?? Date()
-      ),
-      var date = zuluCal.date(from: components)
-    else {
-      throw Error.invalidDate(String(string))
-    }
-
-    if addDay { date = try advance(date, byOne: .day, originalString: string) }
-    if let afterDate = afterDateComponents.flatMap(zuluCal.date(from:)), date < afterDate {
-      let nextMonth = try advance(date, byOne: .month, originalString: string)
-      if nextMonth.timeIntervalSince(afterDate) <= Self.longestPeriod { date = nextMonth }
-    }
-
-    return zuluCal.dateComponents(in: zulu, from: date)
-  }
-
-  private func advance(
-    _ date: Date,
-    byOne component: Calendar.Component,
+    in month: DayAndTime.MonthRule,
     originalString: String
-  ) throws(Error) -> Date {
-    guard let advanced = zuluCal.date(byAdding: component, value: 1, to: date) else {
+  ) throws(Error) -> DateComponents {
+    guard let components = match[dateRef].resolved(month) else {
       throw Error.invalidDate(originalString)
     }
-    return advanced
+    return components
   }
 }
 
@@ -166,23 +96,23 @@ class HourMinutePeriodParser {
 
   lazy var rx = Regex {
     Capture(as: startHourRef) {
-      Repeat(.digit, count: 2)
+      Repeat(.ASCIIDigit, count: 2)
     } transform: {
       UInt8($0)!
     }
     Capture(as: startMinuteRef) {
-      Repeat(.digit, count: 2)
+      Repeat(.ASCIIDigit, count: 2)
     } transform: {
       UInt8($0)!
     }
     "-"
     Capture(as: endHourRef) {
-      Repeat(.digit, count: 2)
+      Repeat(.ASCIIDigit, count: 2)
     } transform: {
       UInt8($0)!
     }
     Capture(as: endMinuteRef) {
-      Repeat(.digit, count: 2)
+      Repeat(.ASCIIDigit, count: 2)
     } transform: {
       UInt8($0)!
     }
@@ -262,8 +192,8 @@ class HourMinuteParser {
 
   lazy var hourOptionalRx = Regex {
     Capture(as: dateRef) {
-      Optionally { Repeat(.digit, count: 2) }
-      Repeat(.digit, count: 2)
+      Optionally { Repeat(.ASCIIDigit, count: 2) }
+      Repeat(.ASCIIDigit, count: 2)
     } transform: { string in
       if string.count == 2 {
         guard let minute = UInt8(string) else { throw Error.invalidDate(String(string)) }
@@ -281,30 +211,29 @@ class HourMinuteParser {
     }
   }
 
-  func parse<T>(match: Regex<T>.Match, referenceDate: Date? = nil, originalString string: String)
-    throws(Error) -> DateComponents
-  {
+  /// Resolves the time in a match of ``hourOptionalRx`` to the last time it was, as of
+  /// the time of a report. A time in the hour of the report can be a few minutes after
+  /// it if it gives the hour, since a report can include what happens while it is made.
+  func parse<T>(
+    match: Regex<T>.Match,
+    referenceDate: Date? = nil,
+    originalString: String
+  ) throws(Error) -> DateComponents {
     let (hour, minute) = match[dateRef]
+    let reference = referenceDate ?? Date()
+    let period = hour == nil ? Calendar.Component.hour : .day
+    let components = DateComponents(
+      timeZone: zulu,
+      hour: hour.map(Int.init),
+      minute: Int(minute)
+    )
 
-    guard
-      let components =
-        if let hour {
-          applyComponents(
-            .init(timeZone: zulu, hour: Int(hour), minute: Int(minute)),
-            within: .day,
-            ofDate: referenceDate ?? Date()
-          )
-        } else {
-          applyComponents(
-            .init(timeZone: zulu, minute: Int(minute)),
-            within: .hour,
-            ofDate: referenceDate ?? Date()
-          )
-        }
-    else {
-      throw Error.invalidDate(String(string))
-    }
+    guard let time = applyComponents(components, within: period, ofDate: reference)?.date,
+      let previousTime = zuluCal.date(byAdding: period, value: -1, to: time),
+      let hourOfTime = time.startOf(.hour)
+    else { throw Error.invalidDate(originalString) }
 
-    return components
+    let isAfterReport = (hour == nil ? time : hourOfTime) > reference
+    return zuluCal.dateComponents(in: zulu, from: isAfterReport ? previousTime : time)
   }
 }

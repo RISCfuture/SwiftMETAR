@@ -1,50 +1,32 @@
 import Foundation
 import RegexBuilder
 
+/// Parses forecast temperature extremes, e.g. `TX17/2419Z` or `TNM04/2509Z`.
 final class TAFTemperatureParser: WarmableParser, @unchecked Sendable {
-  private let typeRef = Reference<TAF.Temperature.TemperatureType?>()
-  private let signRef = Reference<Bool>()
-  private let temperatureRef = Reference<Int>()
-  private let dayRef = Reference<Int>()
-  private let hourRef = Reference<Int>()
+  static let shared = warmed(TAFTemperatureParser())
+
+  private let typeRef = Reference<TAF.Temperature.TemperatureType>()
+  private let valueRef = Reference<CodedTemperature?>()
+  private let timeParser = DayHourParser()
 
   private lazy var rx = LockedRegex(
     Regex {
-      Anchor.wordBoundary
+      Anchor.startOfSubject
       "T"
       Capture(as: typeRef) {
-        Optionally {
-          ChoiceOf {
-            "N"
-            "X"
-          }
-        }
+        #/[XN]/#
       } transform: {
-        .init(rawValue: String($0))
+        .init(rawValue: String($0))!
       }
-      Capture(as: signRef) {
-        Optionally("M")
+      Capture(as: valueRef) {
+        CodeFragment.temperature
       } transform: {
-        $0 == "M"
-      }
-      Capture(as: temperatureRef) {
-        Repeat(.digit, count: 2)
-      } transform: {
-        .init($0)!
+        CodedTemperature($0)
       }
       "/"
-      Capture(as: dayRef) {
-        Repeat(.digit, count: 2)
-      } transform: {
-        .init($0)!
-      }
-      Capture(as: hourRef) {
-        Repeat(.digit, count: 2)
-      } transform: {
-        .init($0)!
-      }
+      timeParser.rx
       "Z"
-      Anchor.wordBoundary
+      Anchor.endOfSubject
     }
   )
 
@@ -52,27 +34,28 @@ final class TAFTemperatureParser: WarmableParser, @unchecked Sendable {
     _ = try? rx.wholeMatch(in: "")
   }
 
-  func parse(_ parts: inout [String.SubSequence], date: DateComponents) throws(Error) -> [TAF
-    .Temperature]?
-  {
-    var temps = [TAF.Temperature]()
-
-    while !parts.isEmpty {
-      let tempStr = String(parts[0])
-      guard let match = try rx.wholeMatch(in: tempStr) else { break }
-      parts.removeFirst()
-
-      let value = match[signRef] ? -match[temperatureRef] : match[temperatureRef]
-      let day = match[dayRef]
-      let hour = match[hourRef]
-      let type = match[typeRef]
-      guard let time = date.merged(with: .init(day: Int(day), hour: Int(hour))) else {
-        throw Error.invalidForecastTemperature(tempStr)
-      }
-
-      temps.append(.init(type: type, value: value, time: time))
+  /// Parses a single temperature group.
+  /// - Parameter issueDate: When the TAF was issued. The time is resolved to the month
+  ///   that puts it closest to it.
+  func parse(
+    _ group: String,
+    issuedAt issueDate: DateComponents
+  ) throws(Error) -> TAF.Temperature {
+    guard let match = try rx.wholeMatch(in: group), let value = match[valueRef],
+      let issueDate = issueDate.date
+    else {
+      throw Error.invalidForecastTemperature(group)
     }
-
-    return temps.isEmpty ? nil : temps
+    let time = try timeParser.parse(
+      match: match,
+      in: .nearest(to: issueDate),
+      originalString: group
+    )
+    return .init(
+      type: match[typeRef],
+      value: value.degrees,
+      isMinusZero: value.isMinusZero,
+      time: time
+    )
   }
 }

@@ -15,10 +15,16 @@ extension Condition {
       numberFormatStyle: .number.precision(.fractionLength(0))
     )
 
+    /// The standard of the report that the condition is from. A clear sky (`CLR`) means
+    /// that there are no clouds below 25,000 feet in Canada, and 12,000 feet in the US.
+    public var standard: ReportStandard = .faa
+
+    private var clearHeight: UInt { standard == .canada ? 25_000 : 12_000 }
+
     public func format(_ value: Condition) -> String {
       switch value {
-        case .clear:
-          String(localized: "clear below 12,000 ft.", comment: "sky condition")
+        case .clear: clear(below: clearHeight)
+        case .clearBelow(let height): clear(below: height)
 
         case .noCloudDetected:
           String(localized: "no clouds detected", comment: "sky condition")
@@ -40,7 +46,8 @@ extension Condition {
         case .unknownAmount(_, let type):
           layer(unknownAmountOfClouds(at: value.heightMeasurement), type: type)
 
-        case .indefinite: indefiniteCeiling(value.heightMeasurement)
+        case .indefinite(_, let type):
+          layer(indefiniteCeiling(value.heightMeasurement), type: type)
       }
     }
 
@@ -49,6 +56,14 @@ extension Condition {
       return String(
         localized: "\(layer) (\(type, format: .ceiling))",
         comment: "sky condition (cloud layer, cloud type)"
+      )
+    }
+
+    private func clear(below height: UInt) -> String {
+      let height = Measurement(value: Double(height), unit: UnitLength.feet)
+      return String(
+        localized: "clear below \(height, format: heightFormatter)",
+        comment: "sky condition"
       )
     }
 
@@ -128,9 +143,11 @@ extension Condition {
 extension FormatStyle where Self == Condition.FormatStyle {
   public static var condition: Self { .init() }
 
-  public static func condition(heightFormatter: Measurement<UnitLength>.FormatStyle? = nil) -> Self
-  {
-    heightFormatter.map { .init(heightFormatter: $0) } ?? .init()
+  public static func condition(
+    heightFormatter: Measurement<UnitLength>.FormatStyle? = nil,
+    standard: ReportStandard = .faa
+  ) -> Self {
+    (heightFormatter.map { Self(heightFormatter: $0) } ?? Self()).standard(standard)
   }
 }
 // swiftlint:enable missing_docs

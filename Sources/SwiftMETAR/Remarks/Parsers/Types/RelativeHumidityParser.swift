@@ -10,7 +10,7 @@ final class RelativeHumidityParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "RH/"
       Capture(as: humidityRef) {
-        Repeat(.digit, 1...3)
+        Repeat(.ASCIIDigit, 1...3)
       } transform: {
         .init($0)!
       }

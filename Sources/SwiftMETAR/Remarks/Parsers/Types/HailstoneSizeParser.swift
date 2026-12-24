@@ -16,8 +16,9 @@ final class HailstoneSizeParser: RemarkParser, @unchecked Sendable {
   )
 
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
-    guard let result = try rx.firstMatch(in: remarks) else { return nil }
-    let size = sizeParser.parse(result)
+    guard let result = try rx.firstMatch(in: remarks),
+      let size = sizeParser.parse(result)
+    else { return nil }
 
     remarks.removeSubrange(result.range)
     return .hailstoneSize(size)

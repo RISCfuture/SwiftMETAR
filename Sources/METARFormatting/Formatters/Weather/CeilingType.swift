@@ -8,7 +8,7 @@ extension Condition.CeilingType {
     public func format(_ value: Condition.CeilingType) -> String {
       switch value {
         case .cumulonimbus: String(localized: "cumulonimbus", comment: "ceiling type")
-        case .toweringCumulus: String(localized: "towering cumulonimbus", comment: "ceiling type")
+        case .toweringCumulus: String(localized: "towering cumulus", comment: "ceiling type")
         case .notObserved: String(localized: "type not observed", comment: "ceiling type")
       }
     }

@@ -2,6 +2,8 @@ import Foundation
 import RegexBuilder
 
 final class AltimeterParser: WarmableParser, @unchecked Sendable {
+  static let shared = AltimeterParser()
+
   private static let unitRef = Reference<Substring>()
   private static let valueRef = Reference<UInt16>()
 
@@ -10,29 +12,11 @@ final class AltimeterParser: WarmableParser, @unchecked Sendable {
       Anchor.startOfSubject
       Capture(as: unitRef) { CharacterClass.anyOf("AQ") }
       Capture(as: valueRef) {
-        Repeat(.digit, count: 4)
+        Repeat(.ASCIIDigit, count: 4)
       } transform: {
         .init($0)!
       }
       Anchor.endOfSubject
-    }
-  )
-
-  private static let TAFAltRx = LockedRegex(
-    Regex {
-      Anchor.startOfSubject
-      "QNH"
-      Capture(as: valueRef) {
-        Repeat(.digit, count: 4)
-      } transform: {
-        .init($0)!
-      }
-      Capture(as: unitRef) {
-        ChoiceOf {
-          "INS"
-          "HPA"
-        }
-      }
     }
   )
 
@@ -48,24 +32,6 @@ final class AltimeterParser: WarmableParser, @unchecked Sendable {
     switch match[Self.unitRef] {
       case "A": return .inHg(value)
       case "Q": return .hPa(value)
-      default: throw Error.invalidAltimeter(String(altStr))
-    }
-  }
-
-  func parseTAF(_ parts: inout [String.SubSequence]) throws(Error) -> Altimeter? {
-    guard !parts.isEmpty else { return nil }
-
-    let altStr = String(parts[0])
-    guard let match = try Self.TAFAltRx.wholeMatch(in: altStr) else {
-      return nil
-    }
-    parts.removeFirst()
-
-    let value = match[Self.valueRef]
-
-    switch match[Self.unitRef] {
-      case "INS": return .inHg(value)
-      case "HPA": return .hPa(value)
       default: throw Error.invalidAltimeter(String(altStr))
     }
   }

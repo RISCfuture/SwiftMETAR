@@ -1,29 +1,80 @@
 import Foundation
 
-final class TrendParser: WarmableParser, @unchecked Sendable {
+/// Parses the trend forecasts of a METAR under the rules of a ``TrendGrammar``.
+struct TrendParser {
   private static let minutesPerHour = 60
-  private static let hoursPerDay = 24
-  private static let timeGroupLength = 6
+  private static let noSignificantChange: Substring = "NOSIG"
+  private static let becoming: Substring = "BECMG"
+  private static let temporary: Substring = "TEMPO"
 
-  private let visibilityParser = warmed(VisibilityParser())
-  private let weatherParser = WeatherParser()
-  private let conditionsParser = ConditionsParser()
+  let grammar: TrendGrammar
 
-  private static func minuteOfDay(_ time: Substring) -> Int? {
-    guard time.isASCIIDigits, let hhmm = Int(time) else { return nil }
+  /// The observation time, which change times resolve against.
+  let observedAt: DateComponents
 
-    let (hour, minute) = hhmm.quotientAndRemainder(dividingBy: 100)
-    guard hour <= hoursPerDay, minute < minutesPerHour, hour < hoursPerDay || minute == 0
-    else { return nil }
-    return hour * minutesPerHour + minute
+  /// Parses the trend at the front of `parts`: `NOSIG` alone, or any number of
+  /// change groups.
+  func parse(_ parts: inout [Substring]) throws(Error) -> [METAR.Trend] {
+    var trends = [METAR.Trend]()
+    while trends != [.noSignificantChange],
+      trends.isEmpty || parts.first != Self.noSignificantChange,
+      let trend = try parseTrend(&parts)
+    {
+      trends.append(trend)
+    }
+    return trends
   }
 
-  /// Resolves a time of day to the first such time at or after the observation,
-  /// treating `2400` as the start of the next day.
-  private static func resolve(
-    minuteOfDay: Int,
-    observedAt: DateComponents
-  ) throws(Error) -> DateComponents {
+  /// Parses the single trend at the front of `parts`, if there is one.
+  func parseTrend(_ parts: inout [Substring]) throws(Error) -> METAR.Trend? {
+    switch parts.first {
+      case Self.noSignificantChange:
+        parts.removeFirst()
+        return .noSignificantChange
+      case Self.becoming: return .becoming(try parseForecast(&parts))
+      case Self.temporary: return .temporary(try parseForecast(&parts))
+      default: return nil
+    }
+  }
+
+  private func parseForecast(_ parts: inout [Substring]) throws(Error) -> METAR.Trend.Forecast {
+    let indicator = parts.removeFirst()
+    let at = try parseTime(&parts, grammar.at)
+    let from = at == nil ? try parseTime(&parts, grammar.from) : nil
+    let until = at == nil ? try parseTime(&parts, grammar.until) : nil
+    let wind = try grammar.wind.take(&parts).map(Wind.init(coded:))
+    let sky = try grammar.sky.take(&parts)
+
+    guard wind != nil || !sky.isEmpty else {
+      guard let group = parts.first else { throw .unexpectedGroup(String(indicator)) }
+      throw try Error.misplaced(group)
+    }
+    return .init(
+      from: from,
+      until: until,
+      at: at,
+      wind: wind,
+      visibility: sky.visibility,
+      weather: sky.weather,
+      conditions: sky.conditions
+    )
+  }
+
+  /// Parses a time group, which has two letters before the time of day.
+  private func parseTime(
+    _ parts: inout [Substring],
+    _ pattern: GroupPattern
+  ) throws(Error) -> DateComponents? {
+    guard let group = try pattern.take(&parts), let time = Int(group.dropFirst(2)) else {
+      return nil
+    }
+    let (hour, minute) = time.quotientAndRemainder(dividingBy: 100)
+    return try resolve(minuteOfDay: hour * Self.minutesPerHour + minute)
+  }
+
+  /// Resolves a time of day to the first such time at or after the observation.
+  /// Hour 24 is the start of the next day.
+  private func resolve(minuteOfDay: Int) throws(Error) -> DateComponents {
     guard let observed = zuluCal.date(from: observedAt),
       let startOfDay = observed.startOf(.day),
       var date = zuluCal.date(byAdding: .minute, value: minuteOfDay, to: startOfDay)
@@ -33,94 +84,5 @@ final class TrendParser: WarmableParser, @unchecked Sendable {
       date = nextDay
     }
     return zuluCal.dateComponents(in: zulu, from: date)
-  }
-
-  /// Parses every trend group at the front of `parts`. Times resolve against
-  /// the observation time `observedAt`.
-  func parse(
-    _ parts: inout [Substring],
-    observedAt: DateComponents
-  ) throws(Error) -> [METAR.Trend] {
-    var trends = [METAR.Trend]()
-    while let trend = try parseTrend(&parts, observedAt: observedAt) {
-      trends.append(trend)
-    }
-    return trends
-  }
-
-  /// Parses a single trend group from the front of `parts`, if there is one.
-  func parseTrend(
-    _ parts: inout [Substring],
-    observedAt: DateComponents
-  ) throws(Error) -> METAR.Trend? {
-    guard let keyword = parts.first else { return nil }
-
-    switch keyword {
-      case "NOSIG":
-        parts.removeFirst()
-        _ = METAR.ColorState.parse(&parts)
-        return .noSignificantChange
-      case "BECMG":
-        parts.removeFirst()
-        return .becoming(try parseForecast(&parts, observedAt: observedAt))
-      case "TEMPO":
-        parts.removeFirst()
-        return .temporary(try parseForecast(&parts, observedAt: observedAt))
-      default:
-        return nil
-    }
-  }
-
-  private func parseForecast(
-    _ parts: inout [Substring],
-    observedAt: DateComponents
-  ) throws(Error) -> METAR.Trend.Forecast {
-    var times = [TimeIndicator: DateComponents]()
-    while let (indicator, time) = try parseTime(&parts, observedAt: observedAt) {
-      times[indicator] = time
-    }
-
-    let wind = try WindParser.parse(&parts)
-    let visibility: Visibility?
-    let weather: [Weather]?
-    let conditions: [Condition]
-    if parts.first == "CAVOK" {
-      parts.removeFirst()
-      (visibility, weather, conditions) = (.greaterThan(.meters(9999)), [], [.cavok])
-    } else {
-      visibility = try visibilityParser.parse(&parts)
-      weather = try weatherParser.parseForecast(&parts)
-      conditions = try conditionsParser.parse(&parts)
-    }
-
-    return .init(
-      from: times[.from],
-      until: times[.until],
-      at: times[.at],
-      wind: wind,
-      visibility: visibility,
-      weather: weather,
-      conditions: conditions,
-      colorState: .parse(&parts)
-    )
-  }
-
-  private func parseTime(
-    _ parts: inout [Substring],
-    observedAt: DateComponents
-  ) throws(Error) -> (TimeIndicator, DateComponents)? {
-    guard let token = parts.first, token.count == Self.timeGroupLength,
-      let indicator = TimeIndicator(rawValue: String(token.prefix(2))),
-      let minuteOfDay = Self.minuteOfDay(token.dropFirst(2))
-    else { return nil }
-
-    parts.removeFirst()
-    return (indicator, try Self.resolve(minuteOfDay: minuteOfDay, observedAt: observedAt))
-  }
-
-  private enum TimeIndicator: String {
-    case from = "FM"
-    case until = "TL"
-    case at = "AT"
   }
 }

@@ -56,16 +56,8 @@ public struct Weather: Equatable, Sendable {
      */
     case vicinity = "VC"
 
-    /// Another "pseudo-intensity" for light phenomena in the vicinity.
-    case vicinityLight = "-VC"
-
-    /// Another "pseudo-intensity" for heavy phenomena in the vicinity.
-    case vicinityHeavy = "+VC"
-
-    /// `true` if this is an "in the vicinity" pseudo-intensity.
-    public var isVicinity: Bool {
-      self == .vicinity || self == .vicinityLight || self == .vicinityHeavy
-    }
+    /// `true` if this is the "in the vicinity" pseudo-intensity.
+    public var isVicinity: Bool { self == .vicinity }
   }
 
   /// Qualifiers for precipitation phenomena. Most are not applied to
@@ -195,15 +187,14 @@ extension Weather: CodedRepresentable {
 
    - Parameter coded: The coded string, e.g. `"+TSRA"`.
    - Throws: ``Error/invalidWeather(_:)`` if `coded` is not a single valid
-             weather group.
+             weather group under any ``ReportStandard``.
    */
   public init(coded: String) throws(Error) {
     var parts = coded.split(whereSeparator: \.isWhitespace)
-    guard let weather = try WeatherParser().parse(&parts),
-      weather.count == 1, parts.isEmpty
-    else {
-      throw Error.invalidWeather(coded)
-    }
-    self = weather[0]
+    guard let token = parts.popLast(), parts.isEmpty,
+      let weather = try WeatherParser.shared.parseGroup(token),
+      ReportStandard.allCases.contains(where: { $0.grammar.admits(weather) })
+    else { throw Error.invalidWeather(coded) }
+    self = weather
   }
 }

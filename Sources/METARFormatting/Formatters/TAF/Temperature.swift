@@ -49,20 +49,6 @@ extension TAF.Temperature {
               comment: "forecast temperature"
             )
           }
-
-        case .none:
-          if let time {
-            String(
-              localized:
-                "temperature \(value.measurement, format: tempFormat) at \(time, format: dateFormat)",
-              comment: "forecast temperature"
-            )
-          } else {
-            String(
-              localized: "temperature \(value.measurement, format: tempFormat)",
-              comment: "forecast temperature"
-            )
-          }
       }
     }
   }

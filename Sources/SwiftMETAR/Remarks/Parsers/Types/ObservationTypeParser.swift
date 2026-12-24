@@ -13,7 +13,7 @@ final class ObservationTypeParser: RemarkParser, @unchecked Sendable {
       Capture(as: typeRef) {
         "A"
         CharacterClass.anyOf("O0")  // sometimes forecasters write "A02" instead of "AO2"
-        CharacterClass.digit
+        CharacterClass.ASCIIDigit
       }
       Capture(as: augmentedRef) {
         Optionally { "A" }

@@ -32,7 +32,8 @@ extension METAR.Trend: CodedRepresentable {
     var observedAt = zuluCal.dateComponents(in: zulu, from: Date())
     observedAt.second = 0
     observedAt.nanosecond = 0
-    guard let trend = try METARParser.parseTrend(&parts, observedAt: observedAt),
+    guard let grammar = ReportStandard.icao.grammar.metar.trend,
+      let trend = try TrendParser(grammar: grammar, observedAt: observedAt).parseTrend(&parts),
       parts.isEmpty
     else { throw Error.badFormat }
     self = trend
@@ -44,31 +45,31 @@ extension METAR.Trend: CodedRepresentable {
 }
 
 extension METAR.Trend.Forecast {
-  private static let timeIndicators = ["FM", "TL", "AT"]
+  private static let midnight = "0000"
+  private static let endOfDay = "2400"
 
   fileprivate var codedTokens: [String] {
-    var tokens = [from, until, at].enumerated().compactMap { index, time in
-      time.map { Self.timeIndicators[index] + Self.coded(time: $0) }
-    }
+    var tokens = [
+      from.map { "FM\(Self.coded(time: $0))" },
+      until.map { "TL\(Self.coded(endTime: $0))" },
+      at.map { "AT\(Self.coded(time: $0))" }
+    ].compactMap(\.self)
     if let wind { tokens.append(wind.codedString) }
-    tokens.append(contentsOf: codedSkyTokens)
-    if let colorState { tokens.append(colorState.codedString) }
+    tokens.append(contentsOf: sky.codedGroups)
     return tokens
   }
 
-  private var codedSkyTokens: [String] {
-    if conditions.contains(.cavok) { return [Condition.cavok.codedString] }
-
-    var tokens = [String]()
-    if let visibility { tokens.append(visibility.codedString) }
-    if let weather {
-      tokens.append(contentsOf: weather.isEmpty ? ["NSW"] : weather.map(\.codedString))
-    }
-    tokens.append(contentsOf: conditions.map(\.codedString))
-    return tokens
+  private var sky: ForecastSky {
+    .init(visibility: visibility, weather: weather, conditions: conditions)
   }
 
   private static func coded(time: DateComponents) -> String {
     unsafe String(format: "%02d%02d", time.hour ?? 0, time.minute ?? 0)
+  }
+
+  /// Codes when a change ends, which writes midnight as the end of the day.
+  private static func coded(endTime time: DateComponents) -> String {
+    let code = coded(time: time)
+    return code == midnight ? endOfDay : code
   }
 }

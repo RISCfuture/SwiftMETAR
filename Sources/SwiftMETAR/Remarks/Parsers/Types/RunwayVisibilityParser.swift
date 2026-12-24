@@ -19,8 +19,9 @@ final class RunwayVisibilityParser: RemarkParser, @unchecked Sendable {
   )
 
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
-    guard let result = try rx.firstMatch(in: remarks) else { return nil }
-    let distance = visibilityParser.parse(result)
+    guard let result = try rx.firstMatch(in: remarks),
+      let distance = visibilityParser.parse(result)
+    else { return nil }
     let runway = result[runwayRef]
 
     remarks.removeSubrange(result.range)

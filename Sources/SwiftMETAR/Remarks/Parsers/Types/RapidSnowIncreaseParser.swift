@@ -11,16 +11,16 @@ final class RapidSnowIncreaseParser: RemarkParser, @unchecked Sendable {
     Regex {
       Anchor.wordBoundary
       "SNINCR "
-      Capture(as: increaseRef) {
-        OneOrMore(.digit)
+      TryCapture(as: increaseRef) {
+        OneOrMore(.ASCIIDigit)
       } transform: {
-        .init($0)!
+        UInt($0)
       }
       "/"
-      Capture(as: totalRef) {
-        OneOrMore(.digit)
+      TryCapture(as: totalRef) {
+        OneOrMore(.ASCIIDigit)
       } transform: {
-        .init($0)!
+        UInt($0)
       }
       Anchor.wordBoundary
     }

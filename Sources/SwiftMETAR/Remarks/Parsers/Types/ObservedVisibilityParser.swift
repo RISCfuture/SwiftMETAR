@@ -22,9 +22,10 @@ final class ObservedVisibilityParser: RemarkParser, @unchecked Sendable {
   )
 
   func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
-    guard let result = try rx.firstMatch(in: remarks) else { return nil }
+    guard let result = try rx.firstMatch(in: remarks),
+      let distance = visibilityParser.parse(result)
+    else { return nil }
     let source = result[sourceRef]
-    let distance = visibilityParser.parse(result)
 
     remarks.removeSubrange(result.range)
     return .observedVisibility(source: source, distance: distance)

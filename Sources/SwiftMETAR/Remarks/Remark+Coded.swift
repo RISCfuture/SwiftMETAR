@@ -129,15 +129,11 @@ extension Remark: CodedRepresentable {
    - Throws: An ``Error`` if `coded` contains no recognizable remark.
    */
   public init(coded: String) throws(Error) {
-    var parts = coded.split(whereSeparator: \.isWhitespace)
+    let text = coded.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     let date = zuluCal.dateComponents(in: zulu, from: Date())
-    let (entries, _) = try RemarksParser.parse(
-      &parts,
-      using: RemarksParser.sharedParsers,
-      date: date,
-      lenientRemarks: true
-    )
-    guard let remark = entries.first?.remark else { throw Error.badFormat }
+    guard let remark = RemarksParser.parse(text, date: date).first?.remark else {
+      throw Error.badFormat
+    }
     self = remark
   }
 

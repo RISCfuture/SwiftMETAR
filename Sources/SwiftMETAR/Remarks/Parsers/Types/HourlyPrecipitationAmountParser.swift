@@ -11,7 +11,7 @@ final class HourlyPrecipitationAmountParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "P"
       Capture(as: amountRef) {
-        Repeat(.digit, count: 4)
+        Repeat(.ASCIIDigit, count: 4)
       } transform: {
         .init($0)! / 100.0
       }

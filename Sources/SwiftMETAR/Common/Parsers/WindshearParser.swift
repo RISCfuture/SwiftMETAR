@@ -1,32 +1,25 @@
 import Foundation
 import RegexBuilder
 
-final class WindshearParser: WarmableParser, @unchecked Sendable {
-  private static let heightRef = Reference<UInt16>()
-
+enum WindshearParser {
   private static let rx = LockedRegex(
     Regex {
-      Anchor.startOfSubject
       "WS"
-      Capture(as: heightRef) {
-        Repeat(.digit, count: 3)
-      } transform: {
-        .init($0)! * 100
-      }
+      Capture { #/[0-9]{3}/# }
       "/"
-      WindParser.noAnchorRx
+      Capture {
+        CodeFragment.direction
+        CodeFragment.speed
+        "KT"
+      }
     }
   )
 
-  func parse(_ parts: inout [String.SubSequence]) throws(Error) -> Windshear? {
-    guard !parts.isEmpty else { return nil }
-    let windshearStr = String(parts[0])
-    guard let result = try Self.rx.wholeMatch(in: windshearStr) else { return nil }
-    parts.removeFirst()
-
-    let height = result[Self.heightRef]
-    let winds = try WindParser.parse(match: result, originalString: windshearStr)
-
-    return Windshear(height: height, wind: winds)
+  /// Parses a wind shear group, or returns `nil` if it is not one, or if its height is more
+  /// feet than ``Windshear/height`` can hold.
+  static func parse(_ group: Substring) throws(Error) -> Windshear? {
+    guard let match = try rx.wholeMatch(in: group), let height = UInt16("\(match.output.1)00")
+    else { return nil }
+    return .init(height: height, wind: try Wind(coded: String(match.output.2)))
   }
 }

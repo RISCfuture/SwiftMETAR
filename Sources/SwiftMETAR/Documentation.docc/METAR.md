@@ -4,12 +4,15 @@
 
 ### Parsing
 
-- ``from(string:on:lenientRemarks:)``
-- ``from(xml:)``
+- ``from(string:on:as:source:)``
+- ``init(coded:as:)``
+- ``from(xml:as:)``
 
 ### Properties
 
+- ``standard``
 - ``text``
+- ``codedString``
 - ``calendarDate``
 - ``date``
 
@@ -19,16 +22,23 @@
 - ``stationID``
 - ``observer-swift.property``
 - ``isCorrected``
+- ``correctionLetter``
+- ``isMissing``
 
 ### Conditions
 
 - ``wind``
 - ``visibility``
+- ``minimumVisibility``
 - ``runwayVisibility``
 - ``weather``
 - ``conditions``
 - ``temperature``
+- ``temperatureMeasurement``
+- ``isTemperatureMinusZero``
 - ``dewpoint``
+- ``dewpointMeasurement``
+- ``isDewpointMinusZero``
 - ``altimeter``
 
 ### Supplementary Information
@@ -37,7 +47,6 @@
 - ``runwayWindshear-swift.property``
 - ``seaSurface-swift.property``
 - ``runwayStates``
-- ``colorState-swift.property``
 
 ### Trend
 
@@ -55,5 +64,4 @@
 - ``RunwayWindshear-swift.enum``
 - ``SeaSurface-swift.struct``
 - ``RunwayState``
-- ``ColorState-swift.struct``
 - ``Trend-swift.enum``

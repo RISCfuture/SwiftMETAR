@@ -11,6 +11,9 @@ public import Foundation
 
 public struct METAR: Sendable {
 
+  /// The standard the METAR is written to.
+  public let standard: ReportStandard
+
   /// The raw text of the METAR.
   public let text: String?
 
@@ -23,25 +26,41 @@ public struct METAR: Sendable {
   /// The components for the date this METAR was generated.
   public let calendarDate: DateComponents
 
+  /// The report is missing (`NIL`), so it has no observation. Reported by ICAO
+  /// stations.
+  public let isMissing: Bool
+
   /// Who or what recorded the observation: `.automated` when the report is
   /// marked `AUTO`, otherwise `.human`.
   public let observer: Observer
 
-  /// This report corrects a previously issued one (`COR`).
+  /// This report corrects a previously issued one (`COR`, or `CCA` in Canada).
   public let isCorrected: Bool
+
+  /// Which correction of the original report this is, in Canada: `"A"` for the
+  /// first (`CCA`), `"B"` for the second (`CCB`), and so on.
+  public let correctionLetter: String?
 
   /// The recorded winds.
   public let wind: Wind?
 
   /// The recorded visibility amount. ``Visibility/notRecorded`` means it could
-  /// not be observed (`////`); `nil` means no visibility was given.
+  /// not be observed (`////`); `nil` means no visibility was given. `10SM` is 10
+  /// miles or more, except in a ``ReportStandard/canada`` METAR, where it is
+  /// exactly 10.
   public let visibility: Visibility?
+
+  /// The lowest visibility, if it was reported because it differs from the
+  /// prevailing ``visibility``, and the direction it was seen in. Reported by
+  /// ICAO stations.
+  public let minimumVisibility: DirectionalVisibility?
 
   /// Any runway visibilities recorded.
   public let runwayVisibility: [RunwayVisibility]
 
   /// Any observed weather phenomena. An empty array means no weather was
-  /// reported; `nil` means the weather could not be observed (`//`).
+  /// reported; `nil` means the weather could not be observed (`//`), or that the
+  /// report is missing.
   public let weather: [Weather]?
 
   /// Any observed cloud layers, or other sky conditions.
@@ -56,17 +75,24 @@ public struct METAR: Sendable {
   /// The current temperature, in degrees Celsius.
   public let temperature: Int8?
 
+  /// The temperature is below zero but rounds to it (`M00`), so ``temperature`` is 0.
+  public let isTemperatureMinusZero: Bool
+
   /// The dewpoint, in degrees Celsius.
   public let dewpoint: Int8?
+
+  /// The dewpoint is below zero but rounds to it (`M00`), so ``dewpoint`` is 0.
+  public let isDewpointMinusZero: Bool
 
   /// The sea-level pressure, used by pilots to set their altimeter datum.
   public let altimeter: Altimeter?
 
   /// Weather that occurred since the previous report or in the past hour, but
-  /// is no longer occurring (`RERA`, `REFZRA`). Reported by ICAO stations.
-  public let recentWeather: [Weather]
+  /// is no longer occurring (`RERA`, `REFZRA`). `nil` means it could not be
+  /// observed (`RE//`). Reported by ICAO stations.
+  public let recentWeather: [Weather]?
 
-  /// Runways affected by wind shear. Reported by ICAO stations.
+  /// Runways affected by wind shear. Reported by ICAO and Canadian stations.
   public let runwayWindshear: [RunwayWindshear]
 
   /// The sea-surface temperature, state, or wave height. Reported by ICAO
@@ -76,14 +102,14 @@ public struct METAR: Sendable {
   /// Runway surface conditions in the regional (EUR) runway state format.
   public let runwayStates: [RunwayState]
 
-  /// The NATO military color state. Reported by military stations.
-  public let colorState: ColorState?
-
   /// Trend forecasts for the next two hours. Reported by ICAO stations.
   public let trends: [Trend]
 
   /// Remarks published along with the METAR. Remarks are typically
   /// machine-generated, but can also be human-written in plain text.
+  ///
+  /// The remarks of an ``ReportStandard/icao`` METAR have no international
+  /// meaning, so they are a single ``Remark/unknown(_:)``.
   public let remarks: [RemarkEntry]
 
   /// Raw remarks, before parsing.
@@ -107,49 +133,60 @@ public struct METAR: Sendable {
   }
 
   /**
-   Parse a METAR from its text.
+   Parse a METAR from its text. Parsing is strict: a group that the standard does
+   not allow, or that is out of order, is an error.
+
+   The type of report (`METAR` or `SPECI`) can be left out, and the text can end
+   with the `=` that separates reports in a bulletin.
 
    - Parameter string: The METAR text.
    - Parameter date: METAR dates only include the day and hour. By default,
                      the month and year are taken from the current date. If
                      you pass in a date here, its month and year will be used
-                     for the METAR dates.
-   - Parameter lenientRemarks: If true, does not require the string "RMK" to
-                               appear before the remarks section. This will
-                               reduce the amount of errors when parsing non-US
-                               METARs, but can result in mis-formatted weather
-                               data being parsed as a remark.
+                     for the METAR dates. If that month is too short to have
+                     the day, the closest month that has it is used.
+   - Parameter standard: The standard the METAR is written to, which depends on
+                         the country that issued it.
+   - Parameter source: Where the text was obtained.
    - Returns: The parsed METAR.
-   - Throws: If a parsing error occurs.
+   - Throws: If a parsing error occurs. ``Error/unexpectedGroup(_:)`` names the
+             first group that has no place in the report, and
+             ``Error/missingGroup(_:)`` a required one that is absent.
    */
-  public static func from(string: String, on date: Date? = nil, lenientRemarks: Bool = false)
-    async throws(Error) -> Self
-  {
-    return try await METARParser.shared.parse(string, on: date, lenientRemarks: lenientRemarks)
+  public static func from(
+    string: String,
+    on date: Date? = nil,
+    as standard: ReportStandard,
+    source: ReportSource = .original
+  ) async throws(Error) -> Self {
+    try await METARParser.shared.parse(string, on: date, as: standard, source: source)
   }
 
   /**
-   Parse METARs from aviationweather.gov cache XML data (`metars.cache.xml`).
-
-   XML parsing has broader error tolerance since values are pre-parsed into
-   structured fields by the data source, but does not populate remarks,
-   runway visual range, wind direction ranges, recent weather, runway wind
-   shear, sea-surface conditions, runway states, color states, or trends.
+   Parse METARs from aviationweather.gov cache XML data (`metars.cache.xml`). Each
+   entry is parsed from its raw text with the source
+   ``ReportSource/aviationWeatherCenter``, and dates resolved against its
+   observation time.
 
    - Parameter data: The XML data.
+   - Parameter standard: The standard the METARs are written to. Entries written to
+                         another standard fail.
    - Returns: An `AsyncStream` of ``XMLParseResult`` values, allowing callers
      to handle parse errors for individual entries. Failed entries include
-     the raw METAR string for fallback to textual parsing.
+     the raw METAR string. If the XML is malformed or cut off, the last result is
+     a failure for that.
    */
-  public static func from(xml data: Data) -> AsyncStream<XMLParseResult<Self>> {
-    AsyncStream { continuation in
-      Task {
-        let results = await METARXMLParser.shared.parse(data: data)
-        for result in results {
-          continuation.yield(result)
-        }
-        continuation.finish()
-      }
+  public static func from(
+    xml data: Data,
+    as standard: ReportStandard
+  ) -> AsyncStream<XMLParseResult<Self>> {
+    ReportXMLParser.METARs.parse(data) { text, date throws(Error) in
+      try METARParser.parseSynchronously(
+        text,
+        on: date,
+        as: standard,
+        source: .aviationWeatherCenter
+      )
     }
   }
 
@@ -171,14 +208,5 @@ public struct METAR: Sendable {
 
     /// A meteorological sensor package recorded this METAR.
     case automated = "AUTO"
-
-    /// This is a corrected report.
-    @available(
-      *,
-      deprecated,
-      message:
-        "Corrections are reported by METAR.isCorrected; the parser no longer produces this case."
-    )
-    case corrected = "COR"
   }
 }

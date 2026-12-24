@@ -42,33 +42,17 @@ extension Weather {
         }
       } else {
         if let descriptor = value.descriptor {
-          if value.intensity.isVicinity {
-            String(
-              localized:
-                "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and)) in the vicinity",
-              comment: "weather phenomena (intensity, descriptor, phenomena)"
-            )
-          } else {
-            String(
-              localized:
-                "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
-              comment: "weather phenomena (intensity, descriptor, phenomena)"
-            )
-          }
+          String(
+            localized:
+              "\(value.intensity, format: .intensity) \(descriptor, format: .descriptor(phenomenon: dominantPhenomenon)) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
+            comment: "weather phenomena (intensity, descriptor, phenomena)"
+          )
         } else {
-          if value.intensity.isVicinity {
-            String(
-              localized:
-                "\(value.intensity, format: .intensity) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and)) in the vicinity",
-              comment: "weather phenomena (intensity, phenomena)"
-            )
-          } else {
-            String(
-              localized:
-                "\(value.intensity, format: .intensity) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
-              comment: "weather phenomena (intensity, phenomena)"
-            )
-          }
+          String(
+            localized:
+              "\(value.intensity, format: .intensity) \(value.phenomena, format: .list(memberStyle: .phenomenon, type: .and))",
+            comment: "weather phenomena (intensity, phenomena)"
+          )
         }
       }
     }

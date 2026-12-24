@@ -25,7 +25,7 @@ final class ObscurationParser: RemarkParser, @unchecked Sendable {
         }
       }
       Capture(as: heightRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! * 100
       }

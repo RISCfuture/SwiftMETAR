@@ -10,7 +10,7 @@ final class SunshineDurationParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "98"
       Capture(as: durationRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)!
       }

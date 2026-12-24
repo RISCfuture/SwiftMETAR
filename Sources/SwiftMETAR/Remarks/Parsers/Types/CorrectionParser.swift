@@ -12,12 +12,12 @@ final class CorrectionParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "COR "
       Capture(as: hourRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         .init($0)!
       }
       Capture(as: minuteRef) {
-        Repeat(.digit, count: 2)
+        Repeat(.ASCIIDigit, count: 2)
       } transform: {
         .init($0)!
       }
@@ -25,15 +25,21 @@ final class CorrectionParser: RemarkParser, @unchecked Sendable {
     }
   )
 
+  /// Parses the time of a correction, which is after that of the report.
   func parse(remarks: inout String, date: DateComponents) throws(Error) -> Remark? {
     guard let result = try rx.firstMatch(in: remarks) else { return nil }
-    let hour = result[hourRef]
-    let minute = result[minuteRef]
-    guard let afterDate = date.merged(with: .init(hour: Int(hour), minute: Int(minute))) else {
-      return nil
-    }
+    let components = DateComponents(
+      timeZone: zulu,
+      hour: Int(result[hourRef]),
+      minute: Int(result[minuteRef])
+    )
+    guard let reportedAt = date.date,
+      let time = applyComponents(components, within: .day, ofDate: reportedAt)?.date,
+      let correctedAt = time < reportedAt
+        ? zuluCal.date(byAdding: .day, value: 1, to: time) : time
+    else { return nil }
 
     remarks.removeSubrange(result.range)
-    return .correction(time: afterDate)
+    return .correction(time: zuluCal.dateComponents(in: zulu, from: correctedAt))
   }
 }

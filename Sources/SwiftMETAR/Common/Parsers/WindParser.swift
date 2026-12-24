@@ -2,46 +2,37 @@ import Foundation
 import RegexBuilder
 
 enum WindParser {
-  static let directionRef = Reference<DirectionString>()
-  static let direction1Ref = Reference<UInt16?>()
-  static let direction2Ref = Reference<UInt16?>()
-  static let speedRef = Reference<UInt16>()
-  static let gustRef = Reference<UInt16?>()
-  static let unitRef = Reference<Substring>()
+  private static let directionRef = Reference<Substring>()
+  private static let speedRef = Reference<Substring>()
+  private static let gustRef = Reference<Substring?>()
+  private static let unitRef = Reference<Substring>()
+
+  private static let calm: Substring = "00000"
+  private static let variable = "VRB"
 
   static let noAnchorRx = Regex {
     Capture(as: directionRef) {
       ChoiceOf {
-        Repeat(.digit, count: 3)
+        CodeFragment.direction
         "VRB"
-      }
-    } transform: { value in
-      switch value {
-        case "VRB": return .variable
-        default: return .heading(UInt16(value)!)
+        "///"
       }
     }
     Capture(as: speedRef) {
-      Repeat(.digit, 2...3)
-    } transform: {
-      .init($0)!
+      ChoiceOf {
+        speed
+        "//"
+      }
     }
     Optionally {
       "G"
       Capture(as: gustRef) {
-        Repeat(.digit, 2...3)
+        speed
       } transform: {
-        .init($0)
+        Optional($0)
       }
     }
-    Capture(as: unitRef) {
-      ChoiceOf {
-        "KTS"
-        "KT"
-        "MPS"
-        "KPH"
-      }
-    }
+    Capture(as: unitRef) { #/KT|MPS/# }
   }
 
   private static let rx = LockedRegex(
@@ -54,36 +45,32 @@ enum WindParser {
 
   private static let variableRx = LockedRegex(
     Regex {
-      Anchor.startOfSubject
-      Capture(as: direction1Ref) {
-        Repeat(.digit, count: 3)
-      } transform: {
-        .init($0)
-      }
+      Capture { CodeFragment.direction }
       "V"
-      Capture(as: direction2Ref) {
-        Repeat(.digit, count: 3)
-      } transform: {
-        .init($0)
-      }
-      Anchor.endOfSubject
+      Capture { CodeFragment.direction }
     }
   )
 
-  static func parse(_ parts: inout [String.SubSequence]) throws(Error) -> Wind? {
-    guard !parts.isEmpty else { return nil }
-    let dirAndSpeed = String(parts[0])
-
-    if dirAndSpeed == "00000KT" {
-      parts.removeFirst()
-      return .calm
+  /// A speed, or `P` and the highest one that can be reported in either unit.
+  private static var speed: Regex<Substring> {
+    Regex {
+      ChoiceOf {
+        #/P(?:99|49)/#
+        CodeFragment.speed
+      }
     }
+  }
 
-    guard let match = try rx.wholeMatch(in: dirAndSpeed) else { return nil }
+  static func parse(_ parts: inout [String.SubSequence]) throws(Error) -> Wind? {
+    guard let group = parts.first, let match = try rx.wholeMatch(in: group) else { return nil }
     parts.removeFirst()
 
     let range = try parseDirectionRange(&parts)
-    return try wind(from: match, headingRange: range, originalString: dirAndSpeed)
+    let wind = try wind(from: match, headingRange: range, originalString: String(group))
+    guard case .direction(0, let speed, gust: nil) = wind, group.hasPrefix(calm) else {
+      return wind
+    }
+    return .calm(unit: speed.unit)
   }
 
   static func parse<T>(match: Regex<T>.Match, originalString: String) throws(Error) -> Wind {
@@ -95,50 +82,58 @@ enum WindParser {
     headingRange: (UInt16, UInt16)?,
     originalString: String
   ) throws(Error) -> Wind {
-    let unit = match[unitRef]
-    let speed = try speed(match[speedRef], unit: unit, originalString: originalString)
-    var gust: Wind.Speed?
-    if let gustValue = match[gustRef] {
-      gust = try self.speed(gustValue, unit: unit, originalString: originalString)
+    guard let unit = Wind.Speed.Unit(rawValue: String(match[unitRef])) else {
+      throw Error.invalidWinds(originalString)
+    }
+    let direction = direction(match[directionRef])
+    let gust = try match[gustRef].flatMap { code throws(Error) in
+      try speed(code, unit: unit, originalString: originalString)
     }
 
-    switch match[directionRef] {
+    guard let speed = try speed(match[speedRef], unit: unit, originalString: originalString) else {
+      guard gust == nil, headingRange == nil else { throw Error.invalidWinds(originalString) }
+      return .unknownSpeed(direction, unit: unit)
+    }
+
+    switch direction {
       case .variable:
         return .variable(speed: speed, headingRange: headingRange, gust: gust)
       case .heading(let heading):
         guard let headingRange else { return .direction(heading, speed: speed, gust: gust) }
         return .directionRange(heading, headingRange: headingRange, speed: speed, gust: gust)
+      case nil:
+        guard headingRange == nil else { throw Error.invalidWinds(originalString) }
+        return .unknownDirection(speed: speed, gust: gust)
     }
   }
 
+  private static func direction(_ code: Substring) -> Wind.Direction? {
+    code == variable ? .variable : UInt16(code).map(Wind.Direction.heading)
+  }
+
+  /// Parses a speed, or returns `nil` for one that is missing (`//`).
   private static func speed(
-    _ value: UInt16,
-    unit: Substring,
+    _ code: Substring,
+    unit: Wind.Speed.Unit,
     originalString: String
-  ) throws(Error) -> Wind.Speed {
-    switch unit {
-      case "KT", "KTS": .knots(value)
-      case "KPH": .kph(value)
-      case "MPS": .mps(value)
-      default: throw Error.invalidWinds(originalString)
+  ) throws(Error) -> Wind.Speed? {
+    if code.isUnobserved { return nil }
+    guard let speed = Wind.Speed(digits: code, unit: unit) else {
+      throw Error.invalidWinds(originalString)
     }
+    return speed
   }
 
   private static func parseDirectionRange(
     _ parts: inout [String.SubSequence]
   ) throws(Error) -> (UInt16, UInt16)? {
-    guard let rangeStr = parts.first,
-      let variableMatch = try variableRx.wholeMatch(in: rangeStr),
-      let dir1 = variableMatch[direction1Ref],
-      let dir2 = variableMatch[direction2Ref]
+    guard let group = parts.first,
+      let match = try variableRx.wholeMatch(in: group),
+      let from = UInt16(match.output.1),
+      let to = UInt16(match.output.2)
     else { return nil }
 
     parts.removeFirst()
-    return (dir1, dir2)
-  }
-
-  enum DirectionString {
-    case variable
-    case heading(_ value: UInt16)
+    return (from, to)
   }
 }

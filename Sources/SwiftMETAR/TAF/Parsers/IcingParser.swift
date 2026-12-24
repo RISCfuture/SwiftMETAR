@@ -11,17 +11,17 @@ final class IcingParser: WarmableParser, @unchecked Sendable {
       Anchor.wordBoundary
       "6"
       Capture(as: typeRef) {
-        .digit
+        .ASCIIDigit
       } transform: {
         .init(rawValue: String($0))
       }
       Capture(as: baseRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! * 100
       }
       Capture(as: depthRef) {
-        .digit
+        .ASCIIDigit
       } transform: {
         .init($0)! * 1000
       }

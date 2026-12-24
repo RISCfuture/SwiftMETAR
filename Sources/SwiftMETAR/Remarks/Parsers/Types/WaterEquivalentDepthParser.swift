@@ -10,7 +10,7 @@ final class WaterEquivalentDepthParser: RemarkParser, @unchecked Sendable {
       Anchor.wordBoundary
       "933"
       Capture(as: depthRef) {
-        Repeat(.digit, count: 3)
+        Repeat(.ASCIIDigit, count: 3)
       } transform: {
         .init($0)! / 10.0
       }

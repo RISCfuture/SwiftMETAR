@@ -8,7 +8,7 @@ struct PeriodicPrecipitationAmountTests {
   @Test
   func `parses a 60217 remark`() async throws {
     let string = "METAR KOKC 011255Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 60217"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -20,7 +20,7 @@ struct PeriodicPrecipitationAmountTests {
   @Test
   func `parses a 60000 remark`() async throws {
     let string = "METAR KOKC 011155Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 60000"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(
@@ -32,7 +32,7 @@ struct PeriodicPrecipitationAmountTests {
   @Test
   func `parses a 6//// remark`() async throws {
     let string = "METAR KOKC 011255Z AUTO 22015G25KT 3/4SM CLR 18/16 A2992 RMK AO2 6////"
-    let observation = try await METAR.from(string: string)
+    let observation = try await METAR.from(string: string, as: .faa)
 
     #expect(
       observation.remarks.map(\.remark).contains(

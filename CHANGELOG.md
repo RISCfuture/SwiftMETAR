@@ -2,8 +2,116 @@
 
 ## [Unreleased]
 
+METARs and TAFs are parsed strictly, under the FAA, ICAO or Canadian standard that
+the caller names.
+
+### Migrating from 5.x
+
+- Name the standard when parsing: `METAR.from(string: text, as: .faa)`,
+  `TAF.from(xml: data, as: .icao)`, `METAR(coded: text, as: .canada)`. There is no
+  default. Choose it from the country of the station, and pass
+  `source: .aviationWeatherCenter` for text from aviationweather.gov.
+- Remove `lenientRemarks`. Text that has no place in a report now throws, and
+  `Error.unexpectedGroup(_:)` names it. Reports that 5.x accepted can fail, such
+  as a US METAR with `NOSIG` before `RMK` or with `AUTO COR`, or a TAF with `RMK`
+  outside Canada.
+- Handle the new cases of `Error`, `Wind`, `Wind.Speed` and `Condition` in
+  exhaustive switches, and `TAF.status` for forecasts that have no `groups`.
+- Unwrap `METAR.weather` and `METAR.recentWeather` to tell weather that was not
+  observed (`nil`) from no weather (empty). In `TAF.Group.weather`, `nil` means
+  the group doesn't mention weather and empty means `NSW`.
+- Reports encoded as JSON by 5.x don't decode. Parse their coded strings again
+  with a standard, and encode the results.
+- Write `.calm()` where you create or compare a calm `Wind`. `case .calm:` still
+  matches it.
+- Replace `observer == .corrected` with `isCorrected`, and remove uses of
+  `colorState` and `Wind.Speed.kph`.
+
+### Added
+
+- METARs and TAFs are parsed under a published standard, `ReportStandard`: `.faa`
+  (US), `.icao` (most of the world) or `.canada`. `standard` on `METAR`, `TAF` and
+  `TAF.Group` tells which.
+- `StandardCodedRepresentable`, the protocol for reports that are parsed and
+  written under a standard, to which `METAR`, `TAF` and `TAF.Group` conform.
+- `ReportSource.aviationWeatherCenter` parses ICAO METARs from
+  aviationweather.gov, which moves `COR` from before the station to after the
+  time.
+- `METAR.isMissing` for a `NIL` METAR, `METAR.correctionLetter` for Canadian
+  corrections (`CCA`), and `METAR.minimumVisibility` for the lowest visibility and
+  its direction (`6000 2000N`), as a `DirectionalVisibility`.
+- Winds with a missing direction or speed (`///05KT`, `240//KT`, `/////KT`) and
+  speeds above the reportable maximum (`P99KT`, `P49MPS`), with
+  `Wind.Direction`, `Wind.Speed.Unit`, `Wind.Speed.unit` and
+  `Wind.Speed.isLowerBound`.
+- `R20/////` runway visual ranges, `R12/P6000FT/U` tendencies and `WS RWY16` wind
+  shear.
+- `TAF.status` for a missing (`NIL`) or cancelled (`CNL`) forecast.
+- `METARFormatting` format styles for `ReportStandard`, `TAF.Status` and
+  `DirectionalVisibility`.
+- `TAF.Group.volcanicAsh` for the ash layers of military TAFs (`VA100200`), with a
+  formatter.
+- `isTemperatureMinusZero` and `isDewpointMinusZero` on `METAR`,
+  `isTemperatureMinusZero` on `METAR.SeaSurface` and `isMinusZero` on
+  `TAF.Temperature` tell `M00`, just below zero, from `00`.
+- A US forecast can have cumulonimbus in a vertical visibility (`VV004CB`), and spray
+  (`PY`).
+- `Condition.clearBelow(_:)` for the `CLR BLO 250` of Canadian automated stations.
+- `Condition.FormatStyle.standard`, which tells whether `CLR` means clear below 12,000 feet
+  (US) or 25,000 feet (Canada).
+- **BREAKING:** `Error.unexpectedGroup(_:)` names the first group that has no
+  place in a report.
+- **BREAKING:** `Error.missingGroup(_:)` names a group that the standard requires. An
+  ICAO METAR needs wind, visibility, clouds, temperature and pressure, with slashes for
+  what was not observed. The initial forecast and `FM` groups of a TAF need wind and
+  visibility.
+
 ### Changed
 
+- **BREAKING:** `decode-metar` and `decode-taf` require `--standard faa|icao|canada`.
+  With `--all`, they decode the stations that use that standard, not only those
+  starting with `K`.
+- **BREAKING:** `METAR.from(string:on:as:source:)` and `METAR.init(coded:as:)`
+  require a standard and accept only its forms. Out-of-order groups, `M` for a
+  missing group, and groups of another standard throw. `lenientRemarks` is gone.
+- **BREAKING:** `TAF.from(string:on:as:source:)`, `TAF.init(coded:as:)` and
+  `TAF.Group.init(coded:as:)` require a standard and accept only its forms. US
+  forecasts have an NWS form and a military one, which cannot be mixed. Text that no
+  form has a place for throws instead of becoming a group remark.
+- **BREAKING:** `METAR.from(xml:as:)` and `TAF.from(xml:as:)` require a standard and
+  parse the raw text of each entry, so they give everything that text has, and
+  nothing from the other elements of the entry. An entry without raw text fails
+  with `badFormat`.
+- **BREAKING:** `METAR`, `TAF` and `TAF.Group` encode as
+  `{"standard": "icao", "text": "METAR …"}` instead of as a bare string, which no
+  longer decodes.
+- **BREAKING:** `TAF.originCalendarDate` and `TAF.originDate` are not optional. A TAF
+  without its time of issue throws.
+- **BREAKING:** `Condition.indefinite` has a second associated value, `type`.
+- **BREAKING:** `METAR`, `TAF` and `TAF.Group` no longer conform to
+  `CodedRepresentable`.
+- `METAR.codedString`, `TAF.codedString` and `TAF.Group.codedString` write each
+  report in the order and spelling of its standard.
+- **BREAKING:** Military TAF altimeter settings are only accepted in inches
+  (`QNH2992INS`), not in hectopascals (`QNH1013HPA`).
+- **BREAKING:** An unobserved runway state needs all six slashes after the runway
+  (`R33///////`); one with five is rejected.
+- `TAF.codedString` writes the temperatures of an ICAO forecast before its changes, and
+  `RMK` only in Canadian forecasts.
+- **BREAKING:** The remarks of an ICAO METAR are one `.unknown` remark instead of
+  being decoded with US rules.
+- **BREAKING:** `METAR.recentWeather` is optional: `nil` means it could not be
+  observed (`RE//`).
+- **BREAKING:** `Wind` has the new cases `unknownDirection` and `unknownSpeed`, and
+  `Wind.Speed` has `aboveKnots` and `aboveMPS`.
+- **BREAKING:** Coded component types accept only spellings some standard allows.
+  Runway visual ranges are written with four digits (`R01L/0600FT`), and metric
+  ones cannot be a range.
+- **BREAKING:** `Wind.calm` has an associated value, `unit`, which defaults to
+  knots. Calm winds are equal whatever their unit.
+- **BREAKING:** `10SM` in a Canadian METAR is exactly 10 miles (`.equal`), since
+  greater distances are reported there. In a US METAR it is still at least 10, and so it
+  is in a `Visibility` that is coded or encoded on its own, which has no standard.
 - **BREAKING:** `Wind.variable` has a third associated value, `gust`.
 - **BREAKING:** `Weather.phenomena` is an array in reported order, dominant type
   first, instead of a set. `-SNRA` and `-RASN` are different values, and each is
@@ -27,9 +135,50 @@
   weather, and empty for `NSW`, which `codedString` writes back.
 - **BREAKING:** `CAVOK` in a TAF is `conditions == [.cavok]`, as in a METAR, and is
   written back as `CAVOK`. It is no longer accepted as a coded `Visibility`.
+- **BREAKING:** `TAF.during(_:)` keeps the conditions of a `BECMG` group after its
+  period ends, until an `FM` group replaces them or another `BECMG` group changes
+  them. `TEMPO` and `PROB` groups apply on top of them. In US military forecasts, wind
+  shear ends with the next `BECMG` group.
+- **BREAKING:** `TAF.Temperature.type` is not optional.
+- **BREAKING:** Hour 24 is only accepted at the end of a TAF period. `2424/2524` and
+  `FM242400` throw `invalidPeriod`; they are written `2500/2524` and `FM250000`.
+- **BREAKING:** A coded `Windshear` is a height, a direction and a speed in knots, as every
+  standard writes it. Gusts, `VRB`, `MPS` and slashes throw `invalidWindshear`.
+- **BREAKING:** Only a coded `Visibility` in feet can be a range. `1000V2000` and
+  `10SMV1/2SM` throw `invalidVisibility`.
+- **BREAKING:** `Wind.Speed.init(coded:)` requires two digits, or three for 100 and above.
+  `Wind.init(coded:)` rejects a range of directions beyond 360 degrees.
+- `METAR.from(xml:as:)` and `TAF.from(xml:as:)` end with a failure if the XML is malformed
+  or cut off, instead of ending as if it were whole.
+- `TAF.Group.Period.init(coded:)` and `TAF.Group.init(coded:as:)` resolve dates to the
+  month that puts them closest to the current date, instead of the current month.
+
+### Removed
+
+- **BREAKING:** `Weather.Intensity.vicinityLight` and `.vicinityHeavy`. No standard
+  allows an intensity with `VC`.
+- **BREAKING:** `Visibility.Value.statuteMilesDecimal`, which only XML parsing used.
+- **BREAKING:** `METAR.ColorState`, its formatter, `METAR.colorState` and
+  `METAR.Trend.Forecast.colorState`. Color states are not part of any of the
+  standards.
+- **BREAKING:** `lenientRemarks`.
+- **BREAKING:** `METAR.Observer.corrected`; use `METAR.isCorrected`.
+- **BREAKING:** `Wind.Speed.kph`, and the `KPH` and `KTS` spellings.
 
 ### Fixed
 
+- `TAF.during(_:)` includes icing, turbulence, volcanic ash, `WSCONDS` and altimeter
+  settings.
+- `TAF.covers(_:)` no longer traps on a TAF that doesn't start with a valid period.
+- Dates in a TAF that crosses the end of a month or year resolve to the right month. `FM`
+  groups, periods, temperatures and `NEXT`, `NO AMDS AFT` and `WND … AFT` remarks that
+  began on the 1st used to resolve to the start of the month of issue, and those of a
+  decoded TAF could throw `invalidPeriod` when the current month had another length.
+- `NEXT`, `NO AMDS AFT` and `WND … AFT` remarks resolve against the date of the report
+  instead of the current date.
+- Reports issued at 00:00Z on the 1st resolve to that month instead of the next one, and
+  remark times at the start of an hour or day (`RAB00`) to that hour or day.
+- Winds aloft that are valid in the month after they were issued resolve to that month.
 - The partial weather descriptor is coded `PR`, so `PRFG` (partial fog) parses as
   `Weather.Descriptor.partial` instead of failing the report. The nonexistent
   `PA` code is no longer accepted.
@@ -42,8 +191,8 @@
   `NCD` or `NSC`, are rejected; the groups before them used to be dropped.
 - `Visibility.codedString` writes `10SM`, `9999` and four-digit metres (`0800`),
   rather than `P10SM`, `P9999` and `800`.
-- TAFs with `PROB30 TEMPO` or `PROB40 TEMPO` groups parse instead of throwing
-  `invalidPeriod`.
+- ICAO TAFs with `PROB30 TEMPO` or `PROB40 TEMPO` groups parse instead of
+  throwing `invalidPeriod`.
 - `TAF.during(_:)` lets `NSW` and `CAVOK` clear earlier weather.
 - A TAF period that ends at midnight is written as hour 24 of the day before
   (`2406/2424`), and one that ends at hour 24 in the next month (`3118/0124`)
@@ -51,6 +200,39 @@
 - A TAF period that ends before it starts always throws `invalidPeriod`. Unless it
   ended at hour 24, it used to be extended into the next month, so
   `TEMPO 2321/2302` lasted 29 days.
+- Temperatures and dew points just below zero are written back as `M00` instead of
+  `00`.
+- `00000MPS` parses as `Wind.calm` and is written back in meters per second.
+- A trend until midnight is written back as `TL2400` instead of `TL0000`, which is no
+  longer accepted.
+- A runway friction coefficient of 0 (`R24/110500`) is accepted.
+- The change in a `Remark.pressureTendency` is positive for characteristic 0 and
+  negative for 5, instead of the reverse.
+- Times in peak wind, wind shift, precipitation, thunderstorm and tornado remarks
+  resolve to the last such time as of the report, rather than to later in the same
+  day or hour. A correction time after midnight resolves to the day after the report.
+- A remark with an impossible value (`PK WND 28045/99`, `TSB2561`) is `.unknown` instead of
+  failing the report.
+- A report issued on a day that the reference month does not have, such as the 31st when it
+  is read on the 1st of November, resolves to the closest month that has it.
+- Wind shear above 65,500 feet (`WS999/24040KT`), digits of other scripts (`A29٩2`) and
+  remarks with very long numbers no longer crash.
+- `Weather.init(coded:)` accepts weather that only forecasts can have (`FZSG`), and
+  `Visibility.Value.init(coded:)` accepts `10SM` and `9999`.
+- `METARFormatting` describes `TCU` as towering cumulus instead of towering cumulonimbus, and
+  says when no part of a runway state was observed (`R24///////`).
+- A maintenance remark (`$`) between two words no longer joins them.
+- A word that only starts like a temperature and dewpoint remark (`T00041249METAR`) is
+  `.unknown` as a whole, instead of a temperature with a missing dewpoint and the rest.
+- Remarks with several directions keep all of them. Those after a `+`, a `/` or a range
+  were dropped (`VIRGA E+NW`, `TCU S/SW`, `LTG DSNT E-SE AND W`), and a range that starts
+  or ends with `ALQDS` crashed.
+- A visibility with a fraction that is not less than one or not in lowest terms (`3/2SM`,
+  `2/4SM`) is rejected instead of being written back as another one.
+- A visibility or hailstone size remark with a fraction that is not less than one
+  (`VIS E 11/2`) is `.unknown` instead of 5½ miles.
+- A sea-surface report with an unobserved wave height is written back as
+  `W12/H///`, so it remains a wave height.
 
 ## [5.1.1] - 2026-12-15
 

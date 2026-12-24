@@ -13,7 +13,7 @@ struct WindChangeTests {
           BECMG 2621/2622 24012G18KT 9999 FEW300 QNH2978INS WND VRB06KT AFT 2707
           TX39/2621Z TN24/2612Z
       """
-    let forecast = try await TAF.from(string: string)
+    let forecast = try await TAF.from(string: string, as: .faa)
 
     #expect(
       forecast.groups[1].remarks.map(\.remark).contains(
@@ -31,7 +31,7 @@ struct WindChangeTests {
           BECMG 2714/2715 18007KT 9999 FEW030 QNH2988INS
           TX35/2622Z TN21/2712Z
       """
-    let forecast = try await TAF.from(string: string)
+    let forecast = try await TAF.from(string: string, as: .faa)
 
     #expect(
       forecast.groups[0].remarks.map(\.remark).contains(
@@ -41,5 +41,19 @@ struct WindChangeTests {
         )
       )
     )
+  }
+
+  @Test
+  func `resolves a change in the month after the TAF is issued`() async throws {
+    let forecast = try await TAF.from(
+      string: "TAF KSKF 311800Z 3118/0124 19008KT 9999 SKC QNH2988INS WND 14006KT AFT 0101",
+      on: try iso8601("2026-12-31T18:00:00Z"),
+      as: .faa
+    )
+    guard case .windChange(_, let after) = forecast.groups[0].remarks.first?.remark else {
+      Issue.record("Expected a wind change remark")
+      return
+    }
+    #expect(after.date == (try iso8601("2027-01-01T01:00:00Z")))
   }
 }

@@ -25,66 +25,122 @@ extension Wind {
     public func format(_ value: Wind) -> String {
       switch value {
         case .calm:
-          return String(localized: "calm", comment: "winds")
-        case let .variable(speed, headingRange, gust):
-          if let headingRange {
-            let heading1 = Measurement<UnitAngle>(value: Double(headingRange.0), unit: .degrees)
-            let heading2 = Measurement<UnitAngle>(value: Double(headingRange.1), unit: .degrees)
-            if let gust {
-              return String(
-                localized:
-                  "\(heading1, format: directionFormat)–\(heading2, format: directionFormat) at \(speed.measurement, format: speedFormat) gusting \(gust.measurement, format: speedFormat)",
-                comment: "winds (heading–heading at speed gusting)"
-              )
-            }
-            return String(
-              localized:
-                "\(heading1, format: directionFormat)–\(heading2, format: directionFormat) at \(speed.measurement, format: speedFormat)",
-              comment: "winds (heading–heading at speed)"
-            )
-          }
-          if let gust {
-            return String(
-              localized:
-                "variable at \(speed.measurement, format: speedFormat) gusting \(gust.measurement, format: speedFormat)",
-              comment: "winds (variable at speed gusting)"
-            )
-          }
-          return String(
-            localized: "variable at \(speed.measurement, format: speedFormat)",
-            comment: "winds (variable at speed)"
-          )
-        case let .direction(direction, speed, gust):
-          let directionM = Measurement<UnitAngle>(value: Double(direction), unit: .degrees)
-          if let gust {
-            return String(
-              localized:
-                "\(directionM, format: directionFormat) at \(speed.measurement, format: speedFormat) gusting \(gust.measurement, format: speedFormat)",
-              comment: "winds (heading at speed gusting)"
-            )
-          }
-          return String(
-            localized:
-              "\(directionM, format: directionFormat) at \(speed.measurement, format: speedFormat)",
-            comment: "winds (heading at speed)"
-          )
-        case let .directionRange(direction, headingRange, speed, gust):
-          let directionM = Measurement<UnitAngle>(value: Double(direction), unit: .degrees)
-          let heading1 = Measurement<UnitAngle>(value: Double(headingRange.0), unit: .degrees)
-          let heading2 = Measurement<UnitAngle>(value: Double(headingRange.1), unit: .degrees)
-          if let gust {
-            return String(
-              localized:
-                "\(directionM, format: directionFormat) at \(speed.measurement, format: speedFormat) gusting \(gust.measurement, format: speedFormat) (\(heading1, format: directionFormat)–\(heading2, format: directionFormat))",
-              comment: "winds (heading at speed gusting, variable heading–heading)"
-            )
-          }
-          return String(
-            localized:
-              "\(directionM, format: directionFormat) at \(speed.measurement, format: speedFormat) (\(heading1, format: directionFormat)–\(heading2, format: directionFormat))",
-            comment: "winds (heading at speed, variable heading–heading)"
-          )
+          String(localized: "calm", comment: "winds")
+        case let .variable(speed, nil, gust): formatVariable(speed: speed, gust: gust)
+        case let .variable(speed, range?, gust):
+          formatVariable(range: range, speed: speed, gust: gust)
+        case let .direction(heading, speed, gust):
+          format(heading: heading, speed: speed, gust: gust)
+        case let .directionRange(heading, range, speed, gust):
+          format(heading: heading, range: range, speed: speed, gust: gust)
+        case let .unknownDirection(speed, gust):
+          formatUnknownDirection(speed: speed, gust: gust)
+        case .unknownSpeed(let direction, _): formatUnknownSpeed(direction: direction)
       }
+    }
+
+    private func formatVariable(speed: Wind.Speed, gust: Wind.Speed?) -> String {
+      guard let gust else {
+        return String(
+          localized: "variable at \(describe(speed))",
+          comment: "winds (variable at speed)"
+        )
+      }
+      return String(
+        localized: "variable at \(describe(speed)) gusting \(describe(gust))",
+        comment: "winds (variable at speed gusting)"
+      )
+    }
+
+    private func formatVariable(
+      range: (UInt16, UInt16),
+      speed: Wind.Speed,
+      gust: Wind.Speed?
+    ) -> String {
+      guard let gust else {
+        return String(
+          localized: "\(describe(range.0))–\(describe(range.1)) at \(describe(speed))",
+          comment: "winds (heading–heading at speed)"
+        )
+      }
+      return String(
+        localized:
+          "\(describe(range.0))–\(describe(range.1)) at \(describe(speed)) gusting \(describe(gust))",
+        comment: "winds (heading–heading at speed gusting)"
+      )
+    }
+
+    private func format(heading: UInt16, speed: Wind.Speed, gust: Wind.Speed?) -> String {
+      guard let gust else {
+        return String(
+          localized: "\(describe(heading)) at \(describe(speed))",
+          comment: "winds (heading at speed)"
+        )
+      }
+      return String(
+        localized: "\(describe(heading)) at \(describe(speed)) gusting \(describe(gust))",
+        comment: "winds (heading at speed gusting)"
+      )
+    }
+
+    private func format(
+      heading: UInt16,
+      range: (UInt16, UInt16),
+      speed: Wind.Speed,
+      gust: Wind.Speed?
+    ) -> String {
+      guard let gust else {
+        return String(
+          localized:
+            "\(describe(heading)) at \(describe(speed)) (\(describe(range.0))–\(describe(range.1)))",
+          comment: "winds (heading at speed, variable heading–heading)"
+        )
+      }
+      return String(
+        localized:
+          "\(describe(heading)) at \(describe(speed)) gusting \(describe(gust)) (\(describe(range.0))–\(describe(range.1)))",
+        comment: "winds (heading at speed gusting, variable heading–heading)"
+      )
+    }
+
+    private func formatUnknownDirection(speed: Wind.Speed, gust: Wind.Speed?) -> String {
+      guard let gust else {
+        return String(
+          localized: "unknown direction at \(describe(speed))",
+          comment: "winds (unknown direction at speed)"
+        )
+      }
+      return String(
+        localized: "unknown direction at \(describe(speed)) gusting \(describe(gust))",
+        comment: "winds (unknown direction at speed gusting)"
+      )
+    }
+
+    private func formatUnknownSpeed(direction: Wind.Direction?) -> String {
+      switch direction {
+        case .variable:
+          String(localized: "variable at unknown speed", comment: "winds")
+        case .heading(let heading):
+          String(
+            localized: "\(describe(heading)) at unknown speed",
+            comment: "winds (heading at unknown speed)"
+          )
+        case nil:
+          String(localized: "not observed", comment: "winds")
+      }
+    }
+
+    private func describe(_ heading: UInt16) -> String {
+      directionFormat.format(.init(value: Double(heading), unit: .degrees))
+    }
+
+    private func describe(_ speed: Wind.Speed) -> String {
+      let measurement = speedFormat.format(speed.measurement)
+      guard speed.isLowerBound else { return measurement }
+      return String(
+        localized: "more than \(measurement)",
+        comment: "wind speed above the reportable maximum"
+      )
     }
   }
 }

@@ -5,8 +5,8 @@ import Foundation
  `"03015KT"` for a ``Wind`` or `"+TSRA"` for a ``Weather``.
 
  Conformers gain `Codable` for free: they encode to, and decode from, a single
- string value containing their coded form. This lets the same `Codable`
- machinery serialize an entire report or any subcomponent of one.
+ string value containing their coded form. ``METAR``, ``TAF`` and ``TAF/Group``, which
+ depend on a standard, are ``StandardCodedRepresentable`` instead.
 
  The mapping is not always idempotent — some values have multiple valid coded
  spellings, so ``codedString`` emits a single canonical form.

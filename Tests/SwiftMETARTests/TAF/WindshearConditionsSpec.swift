@@ -15,7 +15,7 @@ struct WindshearConditionsTests {
           BECMG 2618/2619 34006KT 9999 SCT007 BKN015 QNH2980INS
           TX14/2617Z TN10/2517Z LAST NO AMDS AFT 2522 NEXT 2609
       """
-    let forecast = try await TAF.from(string: string)
+    let forecast = try await TAF.from(string: string, as: .faa)
     #expect(!forecast.groups[0].windshearConditions)
     #expect(!forecast.groups[1].windshearConditions)
     #expect(forecast.groups[2].windshearConditions)

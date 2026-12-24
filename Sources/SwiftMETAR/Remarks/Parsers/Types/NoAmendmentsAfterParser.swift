@@ -17,10 +17,14 @@ final class NoAmendmentsAfterParser: RemarkParser, @unchecked Sendable {
     }
   )
 
-  func parse(remarks: inout String, date _: DateComponents) throws(Error) -> Remark? {
+  func parse(remarks: inout String, date: DateComponents) throws(Error) -> Remark? {
     guard let result = try rx.firstMatch(in: remarks) else { return nil }
     let originalString = String(remarks[result.range])
-    let afterDate = try timeParser.parse(match: result, originalString: originalString)
+    let afterDate = try timeParser.parse(
+      match: result,
+      in: .following(date.date ?? Date()),
+      originalString: originalString
+    )
 
     remarks.removeSubrange(result.range)
     return .noAmendmentsAfter(afterDate)

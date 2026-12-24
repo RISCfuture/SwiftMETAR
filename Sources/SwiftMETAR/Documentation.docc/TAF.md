@@ -4,14 +4,18 @@
 
 ### Parsing
 
-- ``from(string:on:)``
-- ``from(xml:)``
+- ``from(string:on:as:source:)``
+- ``init(coded:as:)``
+- ``from(xml:as:)``
 
 ### Properties
 
+- ``standard``
 - ``text``
+- ``codedString``
 - ``originCalendarDate``
 - ``originDate``
+- ``status-swift.property``
 - ``covers(_:)``
 
 ### Issuer
@@ -34,7 +38,9 @@
 
 - ``Group``
 - ``Issuance-swift.enum``
+- ``Status-swift.enum``
 - ``DateComponentsInterval``
 - ``Icing``
 - ``Turbulence``
+- ``VolcanicAsh``
 - ``Temperature``

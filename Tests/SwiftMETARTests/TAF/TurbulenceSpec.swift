@@ -13,7 +13,7 @@ struct TurbulenceTests {
           BECMG 2614/2615 31012G22KT 9999 NSW SCT040 520004 510909 QNH2952INS
           BECMG 2614/2615 30008KT 9999 SKC QNH2950INS
       """
-    let forecast = try await TAF.from(string: string)
+    let forecast = try await TAF.from(string: string, as: .faa)
     #expect(forecast.groups[0].turbulence.isEmpty)
     #expect(
       forecast.groups[1].turbulence == [

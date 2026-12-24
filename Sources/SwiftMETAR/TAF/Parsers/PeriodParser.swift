@@ -2,6 +2,8 @@ import Foundation
 import RegexBuilder
 
 final class PeriodParser: WarmableParser, @unchecked Sendable {
+  static let shared = warmed(PeriodParser())
+
   private let fromParser = FromPeriodParser()
   private let rangeParser = RangePeriodParser()
   private lazy var temporaryParser = TemporaryPeriodParser(rangeParser: rangeParser)
@@ -21,12 +23,15 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
     for subparser in subparsers { subparser.warmUp() }
   }
 
-  func parse(_ parts: inout [String.SubSequence], referenceDate: Date? = nil) throws(Error) -> TAF
-    .Group
-    .Period?
+  /// Parses the period at the front of `parts`, if there is one.
+  /// - Parameter issueDate: When the forecast was issued. Dates are resolved to the
+  ///   month that puts them closest to it. The default is the current date.
+  func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date? = nil) throws(Error)
+    -> TAF.Group.Period?
   {
+    let issueDate = issueDate ?? Date()
     for subparser in subparsers {
-      if let period = try subparser.parse(&parts, referenceDate: referenceDate ?? Date()) {
+      if let period = try subparser.parse(&parts, issuedAt: issueDate) {
         return period
       }
     }
@@ -36,16 +41,24 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
   private protocol Subparser: AnyObject {
     func warmUp()
-    func parse(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error) -> TAF.Group
+    func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error) -> TAF
+      .Group
       .Period?
   }
 
   private final class FromPeriodParser: Subparser {
+    private static let dayAndTime = Regex {
+      #/[0-9]{2}/#
+      CodeFragment.timeOfDay
+      Anchor.endOfSubject
+    }
+
     private let dateParser = DayHourMinuteParser()
     private lazy var rx = LockedRegex(
       Regex {
         Anchor.startOfSubject
         "FM"
+        Lookahead { Self.dayAndTime }
         dateParser.rx
         Anchor.endOfSubject
       }
@@ -55,7 +68,8 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
       _ = try? rx.wholeMatch(in: "")
     }
 
-    func parse(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error) -> TAF.Group
+    func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error) -> TAF
+      .Group
       .Period?
     {
       guard !parts.isEmpty else { return nil }
@@ -66,7 +80,7 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
       let date = try dateParser.parse(
         match: match,
-        referenceDate: referenceDate,
+        in: .nearest(to: issueDate),
         originalString: periodStr
       )
       return .from(date)
@@ -74,12 +88,18 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
   }
 
   private final class RangePeriodParser: Subparser {
+
+    /// A day and hour 24. Midnight has that hour at the end of a period, and hour 00 at
+    /// the start of one (WMO-No. 306, G1G1; NWSI 10-813 B2.3; AFMAN 15-124 1.3.2.1.5).
+    private static let endOfDay = #/[0-9]{2}24/#
+
     private let periodStart = DayHourParser()
     private let periodEnd = DayHourParser()
 
     private lazy var rx = LockedRegex(
       Regex {
         Anchor.startOfSubject
+        NegativeLookahead { Self.endOfDay }
         periodStart.rx
         "/"
         periodEnd.rx
@@ -91,16 +111,17 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
       _ = try? rx.wholeMatch(in: "")
     }
 
-    func parse(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error) -> TAF.Group
+    func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error) -> TAF
+      .Group
       .Period?
     {
-      guard let period = try parseRange(&parts, referenceDate: referenceDate) else {
+      guard let period = try parseRange(&parts, issuedAt: issueDate) else {
         return nil
       }
       return .range(period)
     }
 
-    func parseRange(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error)
+    func parseRange(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error)
       -> DateComponentsInterval?
     {
       guard !parts.isEmpty else { return nil }
@@ -110,20 +131,17 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
       let start = try periodStart.parse(
         match: match,
-        referenceDate: referenceDate,
+        in: .nearest(to: issueDate),
         originalString: periodStr
       )
+      guard let startDate = start.date else { throw Error.invalidPeriod(periodStr) }
       let end = try periodEnd.parse(
         match: match,
-        referenceDate: referenceDate,
-        afterDate: start,
+        in: .endOfPeriod(from: startDate),
         originalString: periodStr
       )
 
-      guard let startDate = start.date,
-        let endDate = end.date,
-        endDate >= startDate
-      else {
+      guard let endDate = end.date, endDate >= startDate else {
         throw Error.invalidPeriod(periodStr)
       }
 
@@ -140,14 +158,15 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
     func warmUp() {}
 
-    func parse(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error) -> TAF.Group
+    func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error) -> TAF
+      .Group
       .Period?
     {
       guard !parts.isEmpty else { return nil }
       guard parts[0] == "TEMPO" else { return nil }
       parts.removeFirst()
 
-      guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
+      guard let period = try rangeParser.parseRange(&parts, issuedAt: issueDate)
       else {
         throw Error.invalidPeriod(parts.first.map(String.init) ?? "TEMPO")
       }
@@ -164,14 +183,15 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
 
     func warmUp() {}
 
-    func parse(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error) -> TAF.Group
+    func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error) -> TAF
+      .Group
       .Period?
     {
       guard !parts.isEmpty else { return nil }
       guard parts[0] == "BECMG" else { return nil }
       parts.removeFirst()
 
-      guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
+      guard let period = try rangeParser.parseRange(&parts, issuedAt: issueDate)
       else {
         throw Error.invalidPeriod(parts.first.map(String.init) ?? "BECMG")
       }
@@ -188,7 +208,7 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
         Anchor.startOfSubject
         "PROB"
         Capture(as: probabilityRef) {
-          Repeat(.digit, count: 2)
+          Repeat(.ASCIIDigit, count: 2)
         } transform: {
           UInt8($0).flatMap(TAF.Group.Period.Probability.init(rawValue:))
         }
@@ -205,7 +225,8 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
       _ = try? rx.wholeMatch(in: "")
     }
 
-    func parse(_ parts: inout [String.SubSequence], referenceDate: Date) throws(Error) -> TAF.Group
+    func parse(_ parts: inout [String.SubSequence], issuedAt issueDate: Date) throws(Error) -> TAF
+      .Group
       .Period?
     {
       guard !parts.isEmpty else { return nil }
@@ -217,12 +238,12 @@ final class PeriodParser: WarmableParser, @unchecked Sendable {
       guard let probability = match[probabilityRef] else { throw Error.invalidPeriod(probStr) }
       if case .temporary(let period, _) = try temporaryParser.parse(
         &parts,
-        referenceDate: referenceDate
+        issuedAt: issueDate
       ) {
         return .temporary(period, probability: probability)
       }
 
-      guard let period = try rangeParser.parseRange(&parts, referenceDate: referenceDate)
+      guard let period = try rangeParser.parseRange(&parts, issuedAt: issueDate)
       else {
         throw Error.invalidPeriod(parts.first.map(String.init) ?? probStr)
       }

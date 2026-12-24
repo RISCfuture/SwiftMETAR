@@ -15,12 +15,12 @@ final class PeakWindsParser: RemarkParser, @unchecked Sendable {
       Optionally("I")
       "ND "
       Capture(as: directionRef) {
-        Repeat(.digit, count: 3)
+        CodeFragment.direction
       } transform: {
         .init($0)!
       }
       Capture(as: speedRef) {
-        Repeat(.digit, 2...3)
+        Repeat(.ASCIIDigit, 2...3)
       } transform: {
         .init($0)!
       }

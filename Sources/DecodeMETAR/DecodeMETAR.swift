@@ -1,10 +1,10 @@
-import ArgumentParser
+public import ArgumentParser
 import Foundation
 #if canImport(FoundationNetworking)
   import FoundationNetworking
 #endif
 import METARFormatting
-import SwiftMETAR
+public import SwiftMETAR
 
 enum InputFormat: String, ExpressibleByArgument, CaseIterable {
   case text = "txt"
@@ -16,15 +16,39 @@ enum OutputFormat: String, ExpressibleByArgument, CaseIterable {
   case json
 }
 
+extension ReportStandard: ExpressibleByArgument {
+
+  /// Prefixes of the station IDs in the US, its territories, and the Pacific states
+  /// that report as the US does.
+  private static let usPrefixes = [
+    "K", "PA", "PF", "PG", "PH", "PK", "PM", "PO", "PP", "PT", "PW", "TI", "TJ"
+  ]
+
+  /// Whether this is the standard that the given station reports in.
+  fileprivate func covers(stationID: String) -> Bool {
+    guard stationID.wholeMatch(of: /[A-Z][A-Z0-9]{3}/) != nil else { return false }
+    let isCanadian = stationID.hasPrefix("C")
+    let isUS = Self.usPrefixes.contains(where: stationID.hasPrefix)
+    return switch self {
+      case .faa: isUS
+      case .icao: !isUS && !isCanadian
+      case .canada: isCanadian
+    }
+  }
+}
+
 @available(macOS 15.0, *)
 @main
 struct DecodeMETAR: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "Decodes a METAR into human-readable text.",
     discussion: """
-      This tool can be used with an airport code (in ICAO format [i.e., include the "K"]),
-      in which case it will download the latest METARs from AWC; or it can be used with
-      a raw METAR string, in which case that string will be parsed.
+      This tool can be used with an airport code (in ICAO format, e.g. KSFO, EGLL, or
+      CYYZ), in which case it will download the latest METARs from AWC; or it can be used
+      with a raw METAR string, in which case that string will be parsed.
+
+      A METAR is parsed strictly under the standard given with --standard: faa for the US,
+      canada for Canada, and icao for most other countries.
       """
   )
 
@@ -45,6 +69,9 @@ struct DecodeMETAR: AsyncParsableCommand {
   )
   var METAR_XML_URL = URL(string: "https://aviationweather.gov/data/cache/metars.cache.xml")!
 
+  @Option(name: .shortAndLong, help: "The standard the METAR is written to")
+  var standard: ReportStandard
+
   @Option(name: .long, help: "Input format (txt or xml)")
   var format: InputFormat = .text
 
@@ -57,12 +84,15 @@ struct DecodeMETAR: AsyncParsableCommand {
   @Flag(name: .shortAndLong, inversion: .prefixedNo, help: "Include remarks")
   var remarks = true
 
-  @Flag(name: .long, help: "Parse and decode all METARs (!)")
+  @Flag(
+    name: .long,
+    help: "Parse and decode the METARs of every station that uses the standard (!)"
+  )
   var all = false
 
   @Flag(
     name: .long,
-    help: "Only show stations with parsing errors (intended to be used with `--all`"
+    help: "Only show stations with parsing errors (intended to be used with `--all`)"
   )
   var errorsOnly = false
 
@@ -91,7 +121,7 @@ struct DecodeMETAR: AsyncParsableCommand {
           try printJSON(metars)
       }
     } else {
-      let METARs = try await loadMETARs { raw, error in
+      let METARs = try await loadMETARs(where: standard.covers) { raw, error in
         print(raw)
         print("  Parse error: \(error.localizedDescription)")
         print()
@@ -137,7 +167,7 @@ struct DecodeMETAR: AsyncParsableCommand {
   }
 
   private func parse(raw: String) async throws -> METAR {
-    try await METAR.from(string: raw)
+    try await METAR.from(string: raw, as: standard)
   }
 
   private func loadMETARsFromXML(
@@ -154,20 +184,30 @@ struct DecodeMETAR: AsyncParsableCommand {
     }
 
     var metars = [METAR]()
-    for await result in METAR.from(xml: data) {
+    for await result in METAR.from(xml: data, as: standard) {
       switch result {
         case .success(let metar):
-          metars.append(metar)
-        case .failure(let error, _):
-          errorHandler(nil, error)
+          if standard.covers(stationID: metar.stationID) { metars.append(metar) }
+        case let .failure(error, raw):
+          if isFromStandardStation(raw) { errorHandler(raw, error) }
       }
     }
     return metars
   }
 
-  private func loadMETARs(errorHandler: ((String, any Swift.Error) throws -> Void)) async throws
-    -> [String: METAR]
-  {
+  /// Whether an entry that failed to parse belongs to the standard's stations. One
+  /// without any text is reported whatever its station.
+  private func isFromStandardStation(_ rawText: String?) -> Bool {
+    guard let rawText else { return true }
+    let stationID = rawText.split(whereSeparator: \.isWhitespace)
+      .first { !["METAR", "SPECI", "COR"].contains($0) }
+    return stationID.map { standard.covers(stationID: String($0)) } ?? true
+  }
+
+  private func loadMETARs(
+    where includes: (String) -> Bool,
+    errorHandler: ((String, any Swift.Error) throws -> Void)
+  ) async throws -> [String: METAR] {
     logMessage("Loading METARs…\n")
 
     let (data, response) = try await session.bytes(from: METAR_URL)
@@ -185,7 +225,7 @@ struct DecodeMETAR: AsyncParsableCommand {
 
       // Column 0: raw_text (quoted), Column 1: station_id
       let stationID = String(columns[1])
-      guard stationID.starts(with: "K") else { continue }
+      guard includes(stationID) else { continue }
 
       // Strip quotes from raw_text
       var rawText = String(columns[0])
@@ -193,7 +233,11 @@ struct DecodeMETAR: AsyncParsableCommand {
       if rawText.hasSuffix("\"") { rawText.removeLast() }
 
       do {
-        let metar = try await METAR.from(string: rawText)
+        let metar = try await METAR.from(
+          string: rawText,
+          as: standard,
+          source: .aviationWeatherCenter
+        )
         METARs[metar.stationID] = metar
       } catch {
         try errorHandler(rawText, error)
@@ -204,12 +248,10 @@ struct DecodeMETAR: AsyncParsableCommand {
   }
 
   private func getMETAR(airportCode: String) async throws -> METAR? {
-    let METARs = try await loadMETARs { raw, _ in
-      // Raw text format: "METAR KSFO ..." or "SPECI KSFO ..."
-      if raw.contains(" \(airportCode) ") {
-        throw Errors.badMETAR(raw: raw)
-      }
-    }
+    let METARs = try await loadMETARs(
+      where: { $0 == airportCode },
+      errorHandler: { raw, _ in throw Errors.badMETAR(raw: raw) }
+    )
 
     return METARs[airportCode]
   }
@@ -222,12 +264,20 @@ struct DecodeMETAR: AsyncParsableCommand {
 
     lprint("Issued: \(metar.date, format: .dateTime) (\(metar.issuance, format: .issuance))")
     lprint("Observer: \(metar.observer, format: .observer)")
-    if metar.isCorrected { lprint("Corrected report") }
+    printCorrection(metar)
+    if metar.isMissing {
+      lprint("Report is missing")
+      print()
+      return
+    }
     if let wind = metar.wind {
       lprint("Wind: \(wind, format: .wind)")
     }
     if let visibility = metar.visibility {
       lprint("Visibility: \(visibility, format: .visibility)")
+    }
+    if let visibility = metar.minimumVisibility {
+      lprint("Minimum visibility: \(visibility, format: .directionalVisibility)")
     }
     for visibility in metar.runwayVisibility {
       lprint("RVR: \(visibility, format: .visibility)")
@@ -240,7 +290,9 @@ struct DecodeMETAR: AsyncParsableCommand {
       lprint("Weather: not observed")
     }
     if !metar.conditions.isEmpty {
-      lprint("Conditions: \(metar.conditions, format: .list(memberStyle: .condition, type: .and))")
+      lprint(
+        "Conditions: \(metar.conditions, format: .list(memberStyle: .condition(standard: metar.standard), type: .and))"
+      )
     }
     if let temperature = metar.temperatureMeasurement {
       lprint(
@@ -267,11 +319,21 @@ struct DecodeMETAR: AsyncParsableCommand {
     print()
   }
 
+  private func printCorrection(_ metar: METAR) {
+    if let letter = metar.correctionLetter {
+      lprint("Corrected report (correction \(letter))")
+    } else if metar.isCorrected {
+      lprint("Corrected report")
+    }
+  }
+
   private func printSupplementaryInformation(_ metar: METAR) {
-    if !metar.recentWeather.isEmpty {
-      lprint(
-        "Recent weather: \(metar.recentWeather, format: .list(memberStyle: .weather, type: .and))"
-      )
+    if let recentWeather = metar.recentWeather {
+      if !recentWeather.isEmpty {
+        lprint("Recent weather: \(recentWeather, format: .list(memberStyle: .weather, type: .and))")
+      }
+    } else {
+      lprint("Recent weather: not observed")
     }
     for windshear in metar.runwayWindshear {
       lprint("Wind shear: \(windshear, format: .runwayWindshear)")
@@ -281,9 +343,6 @@ struct DecodeMETAR: AsyncParsableCommand {
     }
     for state in metar.runwayStates {
       print(sentenceCased(String(localized: "\(state, format: .runwayState)")))
-    }
-    if let colorState = metar.colorState {
-      lprint("Color state: \(colorState, format: .colorState)")
     }
   }
 

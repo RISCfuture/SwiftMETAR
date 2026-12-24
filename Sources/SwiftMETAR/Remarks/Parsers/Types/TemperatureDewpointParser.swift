@@ -17,14 +17,12 @@ final class TemperatureDewpointParser: RemarkParser, @unchecked Sendable {
       Capture(as: dewpointRef) {
         Optionally {
           ChoiceOf {
-            Regex {
-              dewpointParser.rx
-              Anchor.wordBoundary
-            }
+            dewpointParser.rx
             Self.indeterminate
           }
         }
       }
+      NegativeLookahead { CharacterClass.word.union(.anyOf("/")) }
     }
   )
 

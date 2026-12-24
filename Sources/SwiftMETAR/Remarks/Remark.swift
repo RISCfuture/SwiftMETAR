@@ -189,7 +189,8 @@ public enum Remark: Equatable, Sendable {
 
    - Parameter character: Whether the pressure was rising or falling during
                           the 3-hour period, and how quickly.
-   - Parameter change: The pressure change, in hectopascals.
+   - Parameter change: The pressure change, in hectopascals, which is negative if
+                       the pressure is lower than 3 hours before.
    - SeeAlso: ``pressureMeasurement``
    */
   case pressureTendency(character: PressureCharacter, change: Float)

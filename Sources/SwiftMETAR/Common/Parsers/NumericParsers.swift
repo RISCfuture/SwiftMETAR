@@ -8,71 +8,35 @@ class FractionParser {
     Capture(as: ref) {
       ChoiceOf {
         Regex {
-          Repeat(.digit, 1...2)
+          Repeat(.ASCIIDigit, 1...2)
           " "
-          Repeat(.digit, 1...2)
+          Repeat(.ASCIIDigit, 1...2)
           "/"
-          Repeat(.digit, 1...2)
+          Repeat(.ASCIIDigit, 1...2)
         }
         Regex {
-          Repeat(.digit, 1...2)
+          Repeat(.ASCIIDigit, 1...2)
           "/"
-          Repeat(.digit, 1...2)
+          Repeat(.ASCIIDigit, 1...2)
         }
-        Repeat(.digit, 1...2)
+        Repeat(.ASCIIDigit, 1...2)
       }
     }
   }
 
-  func parse<T>(_ match: Regex<T>.Match) -> Ratio {
-    let str = match[ref]
-    let words = str.split(separator: " ")
+  /// Returns the number in a match of ``rx``, or `nil` if its fraction is not less than
+  /// one. Reports write mixed numbers instead, so `11/2` is likely to be `1 1/2` without
+  /// its space.
+  func parse<T>(_ match: Regex<T>.Match) -> Ratio? {
+    let words = match[ref].split(separator: " ")
+    guard let last = words.last else { return nil }
 
-    if words.count == 2 {
-      let whole = Int(words[0])!
-      let fraction = words[1].split(separator: "/")
-      let numerator = Int(fraction[0])!
-      let denominator = Int(fraction[1])!
-      return Ratio(whole, numerator: numerator, denominator: denominator)
-    }
-    if words[0].contains("/") {
-      let fraction = words[0].split(separator: "/")
-      let numerator = Int(fraction[0])!
-      let denominator = Int(fraction[1])!
-      return Ratio(numerator, denominator)
-    }
-    let whole = Int(words[0])!
-    return Ratio(whole)
-  }
-}
+    let fraction = last.split(separator: "/").compactMap { Int($0) }
+    guard fraction.count == 2 else { return Int(last).map { Ratio($0) } }
+    guard fraction[0] < fraction[1] else { return nil }
 
-class AlphaSignedIntegerParser {
-  private let isNegativeRef = Reference<Bool?>()
-  private let valueRef = Reference<Int8?>()
-
-  private let width: Int
-  lazy var rx = Regex {
-    Capture(as: isNegativeRef) {
-      Optionally("M")
-    } transform: {
-      $0 == "M"
-    }
-    Capture(as: valueRef) {
-      Repeat(.digit, count: width)
-    } transform: {
-      .init($0)!
-    }
-  }
-
-  init(width: Int) {
-    self.width = width
-  }
-
-  func parse<T>(_ match: Regex<T>.Match) -> Int8? {
-    guard let value = match[valueRef],
-      let isNegative = match[isNegativeRef]
-    else { return nil }
-    return isNegative ? -value : value
+    let whole = words.count == 2 ? Int(words[0]) : 0
+    return whole.map { Ratio($0, numerator: fraction[0], denominator: fraction[1]) }
   }
 }
 
@@ -91,7 +55,7 @@ class NumericSignedIntegerParser {
       $0 == "1"
     }
     Capture(as: valueRef) {
-      Repeat(.digit, count: width)
+      Repeat(.ASCIIDigit, count: width)
     } transform: {
       .init($0)!
     }
