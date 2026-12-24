@@ -53,6 +53,18 @@ struct METARCodedTests {
     #expect(reparsed.trends == original.trends)
   }
 
+  @Test(
+    arguments: [
+      "METAR KSFO 121953Z 03015KT 10SM CLR 18/12 A2992",
+      "METAR EGLL 132320Z AUTO 20006KT 9999 NCD 08/06 Q1021",
+      "METAR EHJR 132325Z AUTO 27021KT //// // ///////// 10/07 Q1017",
+      "METAR LFBM 132330Z AUTO 21002KT 0800 FG BKN004/// //////CB 08/08 Q1029 TEMPO 0500 FG VV///"
+    ]
+  )
+  func `writes a report back as it was coded`(_ string: String) async throws {
+    #expect(try await METAR.from(string: string).codedString == string)
+  }
+
   @Test
   func `encodes and decodes as a single coded string via Codable`() throws {
     let metar = try METAR(coded: "METAR KSFO 121953Z 03015KT 10SM FEW020 18/12 A2992 RMK AO2")

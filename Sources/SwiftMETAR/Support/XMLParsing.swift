@@ -113,20 +113,14 @@ enum XMLParsing {
         case "NSC":
           conditions.append(.noSignificantClouds)
         case "OVX":
-          if let vvStr = vertVisFt, let vv = UInt(vvStr) {
-            conditions.append(.indefinite(vv))
-          }
+          conditions.append(.indefinite(vertVisFt.flatMap { UInt($0) }))
         case "FEW":
-          guard let base else { throw Error.invalidConditions(cover) }
           conditions.append(.few(base, type: cloudType))
         case "SCT":
-          guard let base else { throw Error.invalidConditions(cover) }
           conditions.append(.scattered(base, type: cloudType))
         case "BKN":
-          guard let base else { throw Error.invalidConditions(cover) }
           conditions.append(.broken(base, type: cloudType))
         case "OVC":
-          guard let base else { throw Error.invalidConditions(cover) }
           conditions.append(.overcast(base, type: cloudType))
         default:
           throw Error.invalidConditions(cover)

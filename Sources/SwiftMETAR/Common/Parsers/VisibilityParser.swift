@@ -14,11 +14,16 @@ final class VisibilityParser: WarmableParser, @unchecked Sendable {
   private static let notRecordedRx = LockedRegex(
     Regex {
       Anchor.startOfSubject
-      Repeat("/", 2...)
       ChoiceOf {
-        "SM"
-        "FT"
-        "M"
+        "////"
+        Regex {
+          Repeat("/", 2...)
+          ChoiceOf {
+            "SM"
+            "FT"
+            "M"
+          }
+        }
       }
       Anchor.endOfSubject
     }

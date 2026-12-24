@@ -15,6 +15,17 @@
     "%@: %@" : {
       "comment" : "runway state (location, details)"
     },
+    "%@ (%@)" : {
+      "comment" : "sky condition (cloud layer, cloud type)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "all runways" : {
       "comment" : "runway state location\nrunway windshear"
     },
@@ -62,6 +73,9 @@
     "braking action unreliable or unmeasurable" : {
       "comment" : "runway friction"
     },
+    "broken clouds at unknown height" : {
+      "comment" : "sky condition"
+    },
     "calm (glassy)" : {
       "comment" : "state of sea"
     },
@@ -107,6 +121,12 @@
     "closed due to snow" : {
       "comment" : "runway state"
     },
+    "clouds of unknown amount at %@" : {
+      "comment" : "sky condition"
+    },
+    "clouds of unknown amount at unknown height" : {
+      "comment" : "sky condition"
+    },
     "compacted or rolled snow" : {
       "comment" : "runway deposit"
     },
@@ -140,6 +160,9 @@
     "dry snow" : {
       "comment" : "runway deposit"
     },
+    "few clouds at unknown height" : {
+      "comment" : "sky condition"
+    },
     "friction coefficient %@" : {
       "comment" : "runway friction"
     },
@@ -165,6 +188,9 @@
     },
     "ice" : {
       "comment" : "runway deposit"
+    },
+    "indefinite ceiling; vertical visibility unknown" : {
+      "comment" : "sky condition"
     },
     "%@ %@ %@ in the vicinity" : {
       "comment" : "weather phenomena (intensity, descriptor, phenomena)",
@@ -340,8 +366,14 @@
     "%@ inoperative" : {
       "comment" : "sensor inoperative remark"
     },
+    "no clouds detected" : {
+      "comment" : "sky condition"
+    },
     "no significant change" : {
       "comment" : "METAR trend"
+    },
+    "overcast clouds at unknown height" : {
+      "comment" : "sky condition"
     },
     "phenomenal" : {
       "comment" : "state of sea"
@@ -363,6 +395,9 @@
     },
     "%@ (runway unusable)" : {
       "comment" : "military color state (color), black prefix"
+    },
+    "scattered clouds at unknown height" : {
+      "comment" : "sky condition"
     },
     "sea surface not observed" : {
       "comment" : "sea surface conditions"
@@ -397,6 +432,9 @@
           }
         }
       }
+    },
+    "type not observed" : {
+      "comment" : "ceiling type"
     },
     "until %@" : {
       "comment" : "trend time"
@@ -554,17 +592,6 @@
     },
     "broken clouds at %@" : {
       "comment" : "sky condition"
-    },
-    "broken clouds at %@ (%@)" : {
-      "comment" : "sky condition",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "broken clouds at %1$@ (%2$@)"
-          }
-        }
-      }
     },
     "calm" : {
       "comment" : "winds"
@@ -735,17 +762,6 @@
     "few clouds at %@" : {
       "comment" : "sky condition"
     },
-    "few clouds at %@ (%@)" : {
-      "comment" : "sky condition",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "few clouds at %1$@ (%2$@)"
-          }
-        }
-      }
-    },
     "final METAR/TAF" : {
       "comment" : "remark"
     },
@@ -816,7 +832,7 @@
       "comment" : "lightning proximity"
     },
     "indefinite ceiling; vertical visibility %@" : {
-
+      "comment" : "sky condition"
     },
     "intra-cloud" : {
       "comment" : "lightning type"
@@ -985,17 +1001,6 @@
     "overcast clouds at %@" : {
       "comment" : "sky condition"
     },
-    "overcast clouds at %@ (%@)" : {
-      "comment" : "sky condition",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "overcast clouds at %1$@ (%2$@)"
-          }
-        }
-      }
-    },
     "overhead" : {
       "comment" : "lightning proximity"
     },
@@ -1154,17 +1159,6 @@
     },
     "scattered clouds at %@" : {
       "comment" : "sky condition"
-    },
-    "scattered clouds at %@ (%@)" : {
-      "comment" : "sky condition",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "scattered clouds at %1$@ (%2$@)"
-          }
-        }
-      }
     },
     "SE" : {
       "comment" : "direction"

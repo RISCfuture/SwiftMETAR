@@ -3,9 +3,10 @@ import RegexBuilder
 
 final class ConditionsParser: WarmableParser, @unchecked Sendable {
   private static let coverageRef = Reference<Coverage>()
-  private static let heightRef = Reference<UInt>()
+  private static let heightRef = Reference<UInt?>()
   private static let ceilingTypeRef = Reference<Condition.CeilingType?>()
-  private static let rx = LockedRegex(
+  private static let unobserved = "///"
+  private static let layerRx = LockedRegex(
     Regex {
       Anchor.startOfSubject
       Capture(as: coverageRef) {
@@ -14,110 +15,75 @@ final class ConditionsParser: WarmableParser, @unchecked Sendable {
         .init(rawValue: String($0))!
       }
       Capture(as: heightRef) {
-        Repeat(.digit, count: 3)
+        ChoiceOf {
+          Repeat(.digit, count: 3)
+          unobserved
+        }
       } transform: {
-        .init($0)! * 100
+        UInt($0).map { $0 * 100 }
       }
       Capture(as: ceilingTypeRef) {
-        Optionally {
-          ChoiceOf {
-            Condition.CeilingType.rx
-            unobservable
-          }
-        }
+        Optionally(Condition.CeilingType.rx)
       } transform: {
         .init(rawValue: String($0))
       }
       Anchor.endOfSubject
     }
   )
-  private static let unobservable = "///"
-  private static let unobservableSuffix = Regex {
-    Optionally {
-      ChoiceOf {
-        Condition.CeilingType.rx
-        unobservable
-      }
+
+  /// Stands alone in place of cloud layers.
+  private static func standaloneCondition(_ token: Substring) -> Condition? {
+    switch token {
+      case "SKC": .skyClear
+      case "CLR": .clear
+      case "NCD": .noCloudDetected
+      case "NSC": .noSignificantClouds
+      default: nil
     }
   }
-  /// Cloud groups lacking an amount or a height, which carry no usable layer.
-  private static let unobservedRx = LockedRegex(
-    Regex {
-      Anchor.startOfSubject
-      ChoiceOf {
-        Regex {
-          Repeat("/", count: 6)
-          unobservableSuffix
-        }
-        Regex {
-          unobservable
-          Repeat(.digit, count: 3)
-          unobservableSuffix
-        }
-        Regex {
-          Coverage.rx
-          unobservable
-          unobservableSuffix
-        }
-        Regex {
-          unobservable
-          Condition.CeilingType.rx
-        }
-      }
-      Anchor.endOfSubject
+
+  private static func parseLayer(_ token: Substring) throws(Error) -> Condition? {
+    // Some stations shorten `//////CB` to `///CB`.
+    if let type = shortenedConvectiveType(token) {
+      return .unknownAmount(nil, type: type)
     }
-  )
+    guard let match = try layerRx.wholeMatch(in: token) else { return nil }
+
+    let height = match[heightRef]
+    let type = match[ceilingTypeRef]
+
+    switch match[coverageRef] {
+      case .few: return .few(height, type: type)
+      case .scattered: return .scattered(height, type: type)
+      case .broken: return .broken(height, type: type)
+      case .overcast: return .overcast(height, type: type)
+      case .unknown: return .unknownAmount(height, type: type)
+      case .verticalVis:
+        guard type == nil else { throw Error.invalidConditions(String(token)) }
+        return .indefinite(height)
+    }
+  }
+
+  private static func shortenedConvectiveType(_ token: Substring) -> Condition.CeilingType? {
+    switch token {
+      case "///CB": .cumulonimbus
+      case "///TCU": .toweringCumulus
+      default: nil
+    }
+  }
 
   func parse(_ parts: inout [String.SubSequence]) throws(Error) -> [Condition] {
-    if parts.isEmpty { return [] }
-
-    var conditions = [Condition]()
-
-    while true {
-      if parts.isEmpty { return conditions }
-      let condStr = String(parts[0])
-
-      switch condStr {
-        case "SKC":
-          parts.removeFirst()
-          return [.skyClear]
-        case "CLR", "NCD":
-          parts.removeFirst()
-          return [.clear]
-        case "NSC":
-          parts.removeFirst()
-          return [.noSignificantClouds]
-        default:
-          break
-      }
-
-      if try Self.unobservedRx.wholeMatch(in: condStr) != nil {
-        parts.removeFirst()
-        continue
-      }
-
-      if let match = try Self.rx.wholeMatch(in: condStr) {
-        parts.removeFirst()
-
-        let coverage = match[Self.coverageRef]
-        let height = match[Self.heightRef]
-        let type = match[Self.ceilingTypeRef]
-
-        if type != nil {
-          guard coverage != .verticalVis else { throw Error.invalidConditions(condStr) }
-        }
-
-        switch coverage {
-          case .few: conditions.append(.few(height, type: type))
-          case .scattered: conditions.append(.scattered(height, type: type))
-          case .broken: conditions.append(.broken(height, type: type))
-          case .overcast: conditions.append(.overcast(height, type: type))
-          case .verticalVis: conditions.append(.indefinite(height))
-        }
-      } else {
-        return conditions
-      }
+    if let token = parts.first, let condition = Self.standaloneCondition(token) {
+      parts.removeFirst()
+      return [condition]
     }
+
+    var layers = [Condition]()
+    while let token = parts.first, let layer = try Self.parseLayer(token) {
+      parts.removeFirst()
+      layers.append(layer)
+    }
+    return layers
   }
 
   private enum Coverage: String, RegexCases {
@@ -126,5 +92,6 @@ final class ConditionsParser: WarmableParser, @unchecked Sendable {
     case broken = "BKN"
     case overcast = "OVC"
     case verticalVis = "VV"
+    case unknown = "///"
   }
 }

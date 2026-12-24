@@ -7,6 +7,10 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
   /// reported by automated ceilometers.
   case clear
 
+  /// No cloud was detected by an automated observing system (`NCD`). Reported
+  /// outside the US.
+  case noCloudDetected
+
   /// Sky clear. Typically reported by human observers.
   case skyClear
 
@@ -28,54 +32,73 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
   /**
    Cloud coverage between 1 and 2 oktas.
 
-   - Parameter height: The cloud bases in feet AGL.
+   - Parameter height: The cloud bases in feet AGL, or `nil` if the height
+                       could not be observed (`///`).
    - Parameter type: The vertical development, if any.
    */
-  case few(_ height: UInt, type: CeilingType? = nil)
+  case few(_ height: UInt?, type: CeilingType? = nil)
 
   /**
    Cloud coverage between 3 and 4 oktas.
 
-   - Parameter height: The cloud bases in feet AGL.
+   - Parameter height: The cloud bases in feet AGL, or `nil` if the height
+                       could not be observed (`///`).
    - Parameter type: The vertical development, if any.
    */
-  case scattered(_ height: UInt, type: CeilingType? = nil)
+  case scattered(_ height: UInt?, type: CeilingType? = nil)
 
   /**
    Cloud coverage between 5 and 7 oktas.
 
-   - Parameter height: The cloud bases in feet AGL.
+   - Parameter height: The cloud bases in feet AGL, or `nil` if the height
+                       could not be observed (`///`).
    - Parameter type: The vertical development, if any.
    */
-  case broken(_ height: UInt, type: CeilingType? = nil)
+  case broken(_ height: UInt?, type: CeilingType? = nil)
 
   /**
    Cloud coverage of 8 oktas.
 
-   - Parameter height: The cloud bases in feet AGL.
+   - Parameter height: The cloud bases in feet AGL, or `nil` if the height
+                       could not be observed (`///`).
    - Parameter type: The vertical development, if any.
    */
-  case overcast(_ height: UInt, type: CeilingType? = nil)
+  case overcast(_ height: UInt?, type: CeilingType? = nil)
+
+  /**
+   A cloud layer whose amount could not be observed (`///015`, `//////CB`).
+
+   - Parameter height: The cloud bases in feet AGL, or `nil` if the height
+                       could not be observed either.
+   - Parameter type: The vertical development, if any.
+   */
+  case unknownAmount(_ height: UInt?, type: CeilingType? = nil)
 
   /**
    Cloud coverage is obscured by low-visibility conditions; the height of the
    obscuration layer is reported instead.
 
    - Parameter ceiling: The top altitude of the obscuration layer, in feet
-                        AGL.
+                        AGL, or `nil` if it could not be observed
+                        (`VV///`).
    */
-  case indefinite(_ ceiling: UInt)
+  case indefinite(_ ceiling: UInt?)
+
+  private static let unobserved = "///"
 
   /// The cloud height as a `Measurement`, which can be converted to other
-  /// units. Returns `nil` for conditions without cloud heights.
+  /// units. Returns `nil` for conditions without cloud heights, and for heights
+  /// that could not be observed.
   public var heightMeasurement: Measurement<UnitLength>? {
+    height.map { .init(value: Double($0), unit: .feet) }
+  }
+
+  private var height: UInt? {
     switch self {
-      case .few(let height, _): .init(value: Double(height), unit: .feet)
-      case .scattered(let height, _): .init(value: Double(height), unit: .feet)
-      case .broken(let height, _): .init(value: Double(height), unit: .feet)
-      case .overcast(let height, _): .init(value: Double(height), unit: .feet)
-      case .indefinite(let height): .init(value: Double(height), unit: .feet)
-      default: nil
+      case .few(let height, _), .scattered(let height, _), .broken(let height, _),
+        .overcast(let height, _), .unknownAmount(let height, _), .indefinite(let height):
+        height
+      case .clear, .noCloudDetected, .skyClear, .noSignificantClouds, .cavok: nil
     }
   }
 
@@ -83,11 +106,13 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
    The coded representation of this sky condition, e.g. `"CLR"`, `"FEW020"`,
    `"BKN050CB"`, or `"VV002"`. Cloud heights are emitted as hundreds of feet,
    zero-padded to three digits; any vertical development is appended as its
-   coded suffix (`"CB"` or `"TCU"`).
+   coded suffix (`"CB"` or `"TCU"`). Whatever could not be observed is emitted
+   as slashes, e.g. `"BKN///"`, `"OVC009///"`, or `"//////CB"`.
    */
   public var codedString: String {
     switch self {
       case .clear: return "CLR"
+      case .noCloudDetected: return "NCD"
       case .skyClear: return "SKC"
       case .noSignificantClouds: return "NSC"
       case .cavok: return "CAVOK"
@@ -97,6 +122,8 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
       case let .broken(height, type): return "BKN\(Self.heightGroup(height))\(Self.suffix(type))"
       case let .overcast(height, type):
         return "OVC\(Self.heightGroup(height))\(Self.suffix(type))"
+      case let .unknownAmount(height, type):
+        return "\(Self.unobserved)\(Self.heightGroup(height))\(Self.suffix(type))"
       case .indefinite(let ceiling): return "VV\(Self.heightGroup(ceiling))"
     }
   }
@@ -122,8 +149,9 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
     self = conditions[0]
   }
 
-  private static func heightGroup(_ feet: UInt) -> String {
-    unsafe String(format: "%03d", feet / 100)
+  private static func heightGroup(_ feet: UInt?) -> String {
+    guard let feet else { return unobserved }
+    return unsafe String(format: "%03d", feet / 100)
   }
 
   private static func suffix(_ type: CeilingType?) -> String {
@@ -138,5 +166,8 @@ public enum Condition: CodedRepresentable, Equatable, Sendable {
 
     /// Layer consists of towering cumulus clouds.
     case toweringCumulus = "TCU"
+
+    /// The type of cloud could not be observed.
+    case notObserved = "///"
   }
 }

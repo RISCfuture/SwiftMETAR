@@ -35,8 +35,6 @@ extension RunwayVisibility {
 
 extension RunwayVisibility: CodedRepresentable {
 
-  private static let metricDigitCount = 4
-
   /**
    The coded representation of this runway visual range. Metric values use the
    ICAO form of four zero-padded digits without a unit, e.g. `"R17L/0800"`,
@@ -96,13 +94,8 @@ extension RunwayVisibility: CodedRepresentable {
     }
     switch value {
       case .feet(let feet): return (sign, "\(feet)", "FT")
-      case .meters(let meters): return (sign, paddedMeters(meters), "")
+      case .meters: return (sign, value.codedString, "")
       default: return nil
     }
-  }
-
-  private static func paddedMeters(_ meters: some BinaryInteger) -> String {
-    let digits = String(meters)
-    return String(repeating: "0", count: max(0, metricDigitCount - digits.count)) + digits
   }
 }

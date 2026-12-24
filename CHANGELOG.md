@@ -11,6 +11,15 @@
 - **BREAKING:** `METAR.weather` is `nil` for weather that could not be observed
   (`//`), which `codedString` writes back, and empty when no weather was
   reported.
+- **BREAKING:** `NCD` parses as the new `Condition.noCloudDetected` instead of
+  `.clear`, which is now only `CLR`.
+- **BREAKING:** Cloud groups with unobserved parts are kept instead of skipped.
+  The heights in `Condition` are optional (`FEW///`, `VV///`),
+  `Condition.unknownAmount(_:type:)` is a layer without an amount (`///015`,
+  `//////CB`), and `CeilingType.notObserved` is an unobserved cloud type
+  (`OVC009///`, previously a `nil` type).
+- **BREAKING:** A `////` visibility parses as `Visibility.notRecorded` instead of
+  `nil`, and is written as `////` instead of `////SM`.
 
 ### Fixed
 
@@ -22,8 +31,10 @@
 - Two variable winds without a heading range are only equal if their speeds are.
 - `VCSH` parses as showers in the vicinity with no `phenomena`, rather than as
   showers of rain, and is written back as `VCSH`.
-- Weather followed by `//` or `NSW` is rejected; the weather before it used to be
-  dropped.
+- Weather followed by `//` or `NSW`, and cloud layers followed by `SKC`, `CLR`,
+  `NCD` or `NSC`, are rejected; the groups before them used to be dropped.
+- `Visibility.codedString` writes `10SM`, `9999` and four-digit metres (`0800`),
+  rather than `P10SM`, `P9999` and `800`.
 
 ## [5.1.1] - 2026-12-15
 

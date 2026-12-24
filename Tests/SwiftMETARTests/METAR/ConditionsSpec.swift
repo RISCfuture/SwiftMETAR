@@ -123,6 +123,7 @@ struct ConditionsTests {
   @Test
   func `emits canonical coded strings`() {
     #expect(Condition.clear.codedString == "CLR")
+    #expect(Condition.noCloudDetected.codedString == "NCD")
     #expect(Condition.skyClear.codedString == "SKC")
     #expect(Condition.noSignificantClouds.codedString == "NSC")
     #expect(Condition.cavok.codedString == "CAVOK")
@@ -135,6 +136,7 @@ struct ConditionsTests {
 
   @Test(arguments: [
     Condition.clear,
+    .noCloudDetected,
     .skyClear,
     .noSignificantClouds,
     .cavok,
@@ -153,35 +155,53 @@ struct ConditionsTests {
     let metar = try await METAR.from(
       string: "METAR LEAG 132300Z AUTO 35004KT 320V020 9999 FEW020/// 13/10 Q1028"
     )
-    #expect(metar.conditions == [.few(2000, type: nil)])
+    #expect(metar.conditions == [.few(2000, type: .notObserved)])
 
     let multiple = try await METAR.from(
       string: "METAR EDFM 132320Z AUTO 22004KT 190V250 9999 // FEW045/// OVC051/// 08/04 Q1021"
     )
-    #expect(multiple.conditions == [.few(4500, type: nil), .overcast(5100, type: nil)])
+    #expect(
+      multiple.conditions == [.few(4500, type: .notObserved), .overcast(5100, type: .notObserved)]
+    )
     #expect(multiple.weather == nil)
   }
 
   @Test(
     arguments: [
-      "//////", "//////CB", "//////TCU", "/////////", "///015", "///015CB", "///015///", "FEW///",
-      "BKN///TCU", "OVC//////", "VV///", "///CB"
-    ]
+      ("//////", .unknownAmount(nil)),
+      ("//////CB", .unknownAmount(nil, type: .cumulonimbus)),
+      ("/////////", .unknownAmount(nil, type: .notObserved)),
+      ("///015", .unknownAmount(1500)),
+      ("///015TCU", .unknownAmount(1500, type: .toweringCumulus)),
+      ("///015///", .unknownAmount(1500, type: .notObserved)),
+      ("FEW///", .few(nil)),
+      ("BKN///TCU", .broken(nil, type: .toweringCumulus)),
+      ("OVC//////", .overcast(nil, type: .notObserved)),
+      ("VV///", .indefinite(nil))
+    ] as [(String, Condition)]
   )
-  func `omits cloud groups lacking an amount or height`(_ group: String) async throws {
+  func `keeps cloud groups lacking an amount or height`(
+    _ group: String,
+    _ condition: Condition
+  ) async throws {
     let metar = try await METAR.from(
       string: "METAR RORS 132300Z AUTO 35018KT 9999 FEW005 \(group) 23/22 Q1014"
     )
-    #expect(metar.conditions == [.few(500)])
+    #expect(metar.conditions == [.few(500), condition])
+    #expect(condition.codedString == group)
+    #expect(condition.heightMeasurement?.value == (group.contains("015") ? 1500 : nil))
   }
 
   @Test
-  func `parses a report whose only cloud group is unobserved`() async throws {
-    let metar = try await METAR.from(
-      string: "METAR RORS 132300Z AUTO 35018KT 9999 //////TCU 23/22 Q1014"
-    )
-    #expect(metar.conditions.isEmpty)
-    #expect(metar.temperature == 23)
+  func `parses an unobserved layer shortened to its type`() throws {
+    #expect(try Condition(coded: "///CB") == .unknownAmount(nil, type: .cumulonimbus))
+  }
+
+  @Test
+  func `rejects a layer followed by an absence of clouds`() async {
+    await #expect(throws: Error.self) {
+      try await METAR.from(string: "METAR OMAA 240430Z 17004KT 9999 SCT045 NSC 19/06 Q1021")
+    }
   }
 
   @Test
@@ -189,9 +209,9 @@ struct ConditionsTests {
     let metar = try await METAR.from(
       string: "METAR EHJR 132325Z AUTO 27021KT //// // ///////// 10/07 Q1017"
     )
-    #expect(metar.visibility == nil)
+    #expect(metar.visibility == .notRecorded)
     #expect(metar.weather == nil)
-    #expect(metar.conditions.isEmpty)
+    #expect(metar.conditions == [.unknownAmount(nil, type: .notObserved)])
     #expect(metar.temperature == 10)
   }
 
@@ -201,7 +221,7 @@ struct ConditionsTests {
       string: "METAR ETNH 132320Z AUTO 25003KT 9999 // ////// 00/00 Q1015"
     )
     #expect(metar.weather == nil)
-    #expect(metar.conditions.isEmpty)
+    #expect(metar.conditions == [.unknownAmount(nil)])
     #expect(metar.altimeter == .hPa(1015))
   }
 

@@ -68,7 +68,7 @@ actor METARParser {
       weather = []
       conditions = [.cavok]
     } else {
-      visibility = try parseVisibility(&parts)
+      visibility = try orMissing(&parts, defaultValue: nil, visibilityParser.parse)
       runwayViz = try rvrParser.parse(&parts)
       weather = try orMissing(&parts, defaultValue: nil, weatherParser.parse)
       conditions = try orMissing(&parts, defaultValue: [], conditionsParser.parse)
@@ -150,14 +150,6 @@ actor METARParser {
       parts.removeFirst()
     }
     return (observer, isCorrected)
-  }
-
-  private static func parseVisibility(_ parts: inout [Substring]) throws(Error) -> Visibility? {
-    if parts.first == "////" {
-      parts.removeFirst()
-      return nil
-    }
-    return try orMissing(&parts, defaultValue: nil, visibilityParser.parse)
   }
 
   private static func orMissing<T>(

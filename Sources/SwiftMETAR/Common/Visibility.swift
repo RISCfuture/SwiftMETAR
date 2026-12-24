@@ -33,33 +33,35 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
    */
   indirect case variable(_ low: Self, _ high: Self)
 
-  /// Visibility was not recorded.
+  /// Visibility could not be observed (`////`).
   case notRecorded
+
+  /// Values that are reported without a `P` when the visibility exceeds them.
+  private static let unlimitedValues: [Value] = [.statuteMiles(10), .meters(9999)]
 
   /**
    The coded representation of this visibility, e.g. `"10SM"`, `"3/4SM"`,
    `"1 1/2SM"` (a whole number plus a fraction is a single value written with a
-   space), `"1200FT"`, or `"3000"` (bare metric meters). A range is prefixed with
-   `M` for ``lessThan(_:)`` (e.g. `"M1/4SM"`) or `P` for ``greaterThan(_:)``
-   (e.g. `"P6SM"`). A ``variable(_:_:)`` visibility joins its two bounds with `V`,
-   e.g. `"1000FTV1400FT"`.
-
-   `notRecorded` has no standard coded token; it is emitted as `"////SM"`, which
-   decodes back to `notRecorded` but is not an official METAR spelling.
+   space), `"1200FT"`, or `"0800"` (meters, as four digits). A range is prefixed
+   with `M` for ``lessThan(_:)`` (e.g. `"M1/4SM"`) or `P` for ``greaterThan(_:)``
+   (e.g. `"P6SM"`), except that `"10SM"` and `"9999"` alone mean at least that
+   far. A ``variable(_:_:)`` visibility joins its two bounds with `V`, e.g.
+   `"1000FTV1400FT"`. A ``notRecorded`` visibility is `"////"`.
    */
   public var codedString: String {
     switch self {
       case .equal(let value): value.codedString
       case .lessThan(let value): "M\(value.codedString)"
+      case .greaterThan(let value) where Self.unlimitedValues.contains(value): value.codedString
       case .greaterThan(let value): "P\(value.codedString)"
       case let .variable(low, high): "\(low.codedString)V\(high.codedString)"
-      case .notRecorded: "////SM"
+      case .notRecorded: "////"
     }
   }
 
   /**
    Parses a coded visibility group, e.g. `"10SM"`, `"M1/4SM"`, `"1 1/2SM"`,
-   `"1200FT"`, `"3000"`, or a variable range like `"1000FTV1400FT"`.
+   `"1200FT"`, `"3000"`, `"////"`, or a variable range like `"1000FTV1400FT"`.
 
    - Parameter coded: The coded visibility string.
    - Throws: ``Error/invalidVisibility(_:)`` if `coded` is not a valid
@@ -148,8 +150,7 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
 
     /**
      The coded representation of this distance, without any range prefix, e.g.
-     `"10SM"`, `"3/4SM"`, `"1 1/2SM"`, `"1200FT"`, or `"3000"` for bare metric
-     meters.
+     `"10SM"`, `"3/4SM"`, `"1 1/2SM"`, `"1200FT"`, or `"0800"` for meters.
 
      `statuteMilesDecimal` has no native coded METAR form; it is rendered as a
      decimal `"SM"` string (e.g. `"0.75SM"`), which the parser cannot read back,
@@ -160,7 +161,7 @@ public enum Visibility: CodedRepresentable, Equatable, Sendable {
         case .statuteMiles(let value): Self.coded(statuteMiles: value)
         case .statuteMilesDecimal(let value): Self.coded(statuteMilesDecimal: value)
         case .feet(let value): "\(value)FT"
-        case .meters(let value): "\(value)"
+        case .meters(let value): unsafe String(format: "%04d", value)
       }
     }
 

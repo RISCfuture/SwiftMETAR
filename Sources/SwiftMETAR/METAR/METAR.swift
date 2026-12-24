@@ -33,7 +33,8 @@ public struct METAR: Sendable {
   /// The recorded winds.
   public let wind: Wind?
 
-  /// The recorded visibility amount.
+  /// The recorded visibility amount. ``Visibility/notRecorded`` means it could
+  /// not be observed (`////`); `nil` means no visibility was given.
   public let visibility: Visibility?
 
   /// Any runway visibilities recorded.
@@ -46,9 +47,10 @@ public struct METAR: Sendable {
   /// Any observed cloud layers, or other sky conditions.
   ///
   /// Automated stations replace unobservable cloud data with slashes. A layer
-  /// whose type is unobservable (`OVC009///`) is included with a `nil` type.
-  /// Groups lacking an amount or a height (`//////`, `///015`, `FEW///`,
-  /// `VV///`) are omitted.
+  /// whose type is unobservable (`OVC009///`) has a
+  /// ``Condition/CeilingType/notObserved`` type, one without a height (`FEW///`,
+  /// `VV///`) has a `nil` height, and one without an amount (`///015`,
+  /// `//////`) is a ``Condition/unknownAmount(_:type:)``.
   public let conditions: [Condition]
 
   /// The current temperature, in degrees Celsius.

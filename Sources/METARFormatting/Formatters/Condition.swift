@@ -20,6 +20,9 @@ extension Condition {
         case .clear:
           String(localized: "clear below 12,000 ft.", comment: "sky condition")
 
+        case .noCloudDetected:
+          String(localized: "no clouds detected", comment: "sky condition")
+
         case .skyClear:
           String(localized: "sky clear", comment: "sky condition")
 
@@ -29,67 +32,93 @@ extension Condition {
         case .cavok:
           String(localized: "CAVOK", comment: "sky condition")
 
-        case .few(_, let type):
-          if let type {
-            String(
-              localized:
-                "few clouds at \(value.heightMeasurement!, format: heightFormatter) (\(type, format: .ceiling))",
-              comment: "sky condition"
-            )
-          } else {
-            String(
-              localized: "few clouds at \(value.heightMeasurement!, format: heightFormatter)",
-              comment: "sky condition"
-            )
-          }
-
+        case .few(_, let type): layer(fewClouds(at: value.heightMeasurement), type: type)
         case .scattered(_, let type):
-          if let type {
-            String(
-              localized:
-                "scattered clouds at \(value.heightMeasurement!, format: heightFormatter) (\(type, format: .ceiling))",
-              comment: "sky condition"
-            )
-          } else {
-            String(
-              localized: "scattered clouds at \(value.heightMeasurement!, format: heightFormatter)",
-              comment: "sky condition"
-            )
-          }
+          layer(scatteredClouds(at: value.heightMeasurement), type: type)
+        case .broken(_, let type): layer(brokenClouds(at: value.heightMeasurement), type: type)
+        case .overcast(_, let type): layer(overcastClouds(at: value.heightMeasurement), type: type)
+        case .unknownAmount(_, let type):
+          layer(unknownAmountOfClouds(at: value.heightMeasurement), type: type)
 
-        case .broken(_, let type):
-          if let type {
-            String(
-              localized:
-                "broken clouds at \(value.heightMeasurement!, format: heightFormatter) (\(type, format: .ceiling))",
-              comment: "sky condition"
-            )
-          } else {
-            String(
-              localized: "broken clouds at \(value.heightMeasurement!, format: heightFormatter)",
-              comment: "sky condition"
-            )
-          }
+        case .indefinite: indefiniteCeiling(value.heightMeasurement)
+      }
+    }
 
-        case .overcast(_, let type):
-          if let type {
-            String(
-              localized:
-                "overcast clouds at \(value.heightMeasurement!, format: heightFormatter) (\(type, format: .ceiling))",
-              comment: "sky condition"
-            )
-          } else {
-            String(
-              localized: "overcast clouds at \(value.heightMeasurement!, format: heightFormatter)",
-              comment: "sky condition"
-            )
-          }
+    private func layer(_ layer: String, type: Condition.CeilingType?) -> String {
+      guard let type else { return layer }
+      return String(
+        localized: "\(layer) (\(type, format: .ceiling))",
+        comment: "sky condition (cloud layer, cloud type)"
+      )
+    }
 
-        case .indefinite:
-          String(
-            localized:
-              "indefinite ceiling; vertical visibility \(value.heightMeasurement!, format: heightFormatter)"
-          )
+    private func fewClouds(at height: Measurement<UnitLength>?) -> String {
+      if let height {
+        String(
+          localized: "few clouds at \(height, format: heightFormatter)",
+          comment: "sky condition"
+        )
+      } else {
+        String(localized: "few clouds at unknown height", comment: "sky condition")
+      }
+    }
+
+    private func scatteredClouds(at height: Measurement<UnitLength>?) -> String {
+      if let height {
+        String(
+          localized: "scattered clouds at \(height, format: heightFormatter)",
+          comment: "sky condition"
+        )
+      } else {
+        String(localized: "scattered clouds at unknown height", comment: "sky condition")
+      }
+    }
+
+    private func brokenClouds(at height: Measurement<UnitLength>?) -> String {
+      if let height {
+        String(
+          localized: "broken clouds at \(height, format: heightFormatter)",
+          comment: "sky condition"
+        )
+      } else {
+        String(localized: "broken clouds at unknown height", comment: "sky condition")
+      }
+    }
+
+    private func overcastClouds(at height: Measurement<UnitLength>?) -> String {
+      if let height {
+        String(
+          localized: "overcast clouds at \(height, format: heightFormatter)",
+          comment: "sky condition"
+        )
+      } else {
+        String(localized: "overcast clouds at unknown height", comment: "sky condition")
+      }
+    }
+
+    private func unknownAmountOfClouds(at height: Measurement<UnitLength>?) -> String {
+      if let height {
+        String(
+          localized: "clouds of unknown amount at \(height, format: heightFormatter)",
+          comment: "sky condition"
+        )
+      } else {
+        String(localized: "clouds of unknown amount at unknown height", comment: "sky condition")
+      }
+    }
+
+    private func indefiniteCeiling(_ height: Measurement<UnitLength>?) -> String {
+      if let height {
+        String(
+          localized:
+            "indefinite ceiling; vertical visibility \(height, format: heightFormatter)",
+          comment: "sky condition"
+        )
+      } else {
+        String(
+          localized: "indefinite ceiling; vertical visibility unknown",
+          comment: "sky condition"
+        )
       }
     }
   }

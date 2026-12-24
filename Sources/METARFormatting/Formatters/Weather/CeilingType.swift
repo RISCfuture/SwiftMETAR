@@ -9,6 +9,7 @@ extension Condition.CeilingType {
       switch value {
         case .cumulonimbus: String(localized: "cumulonimbus", comment: "ceiling type")
         case .toweringCumulus: String(localized: "towering cumulonimbus", comment: "ceiling type")
+        case .notObserved: String(localized: "type not observed", comment: "ceiling type")
       }
     }
   }

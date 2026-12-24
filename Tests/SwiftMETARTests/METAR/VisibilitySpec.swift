@@ -77,16 +77,16 @@ struct VisibilityTests {
     #expect(Visibility.equal(.statuteMiles(3 as Ratio)).codedString == "3SM")
     #expect(Visibility.lessThan(.statuteMiles(1 / 4 as Ratio)).codedString == "M1/4SM")
     #expect(Visibility.greaterThan(.statuteMiles(6 as Ratio)).codedString == "P6SM")
-    #expect(Visibility.greaterThan(.statuteMiles(10 as Ratio)).codedString == "P10SM")
-    #expect(Visibility.equal(.meters(3000)).codedString == "3000")
-    #expect(Visibility.greaterThan(.meters(9999)).codedString == "P9999")
+    #expect(Visibility.greaterThan(.statuteMiles(10 as Ratio)).codedString == "10SM")
+    #expect(Visibility.equal(.meters(800)).codedString == "0800")
+    #expect(Visibility.greaterThan(.meters(9999)).codedString == "9999")
     #expect(Visibility.equal(.feet(1200)).codedString == "1200FT")
     #expect(Visibility.lessThan(.feet(1000)).codedString == "M1000FT")
     #expect(
       Visibility.variable(.equal(.feet(1000)), .equal(.feet(1400))).codedString
         == "1000FTV1400FT"
     )
-    #expect(Visibility.notRecorded.codedString == "////SM")
+    #expect(Visibility.notRecorded.codedString == "////")
 
     // `statuteMilesDecimal` has no native coded form; it is a lossy decimal rendering.
     #expect(Visibility.Value.statuteMilesDecimal(0.75).codedString == "0.75SM")
@@ -100,6 +100,7 @@ struct VisibilityTests {
     .greaterThan(.statuteMiles(6 as Ratio)),
     .greaterThan(.statuteMiles(10 as Ratio)),
     .equal(.meters(3000)),
+    .equal(.meters(0)),
     .greaterThan(.meters(9999)),
     .equal(.feet(1200)),
     .lessThan(.feet(1000)),
