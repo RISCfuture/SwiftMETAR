@@ -66,7 +66,8 @@ struct ReportXMLParser: Sendable {
     // `XMLParser.delegate` is `unowned(unsafe)`; `reader` is held strongly by this
     // frame for the whole parse and is read again afterwards, so it outlives the parser.
     unsafe xmlParser.delegate = reader
-    guard xmlParser.parse() else {
+    // On Linux, `parse()` can succeed for XML that is empty or cut off.
+    guard xmlParser.parse(), reader.isComplete else {
       let error = xmlParser.parserError ?? Error.badFormat
       return (reader.entries, .init(error: error, entry: reader.currentEntry))
     }
@@ -90,9 +91,14 @@ struct ReportXMLParser: Sendable {
     /// The entry being read, if any.
     private(set) var currentEntry: Entry?
 
+    /// Whether the outermost element was read to its end.
+    var isComplete: Bool { hasStarted && openElementCount == 0 }
+
     private let reportElement: String
     private let timeElement: String
     private var characters = ""
+    private var hasStarted = false
+    private var openElementCount = 0
 
     init(reportElement: String, timeElement: String) {
       self.reportElement = reportElement
@@ -106,6 +112,8 @@ struct ReportXMLParser: Sendable {
       qualifiedName _: String?,
       attributes _: [String: String] = [:]
     ) {
+      hasStarted = true
+      openElementCount += 1
       if elementName == reportElement { currentEntry = Entry() }
       characters = ""
     }
@@ -116,6 +124,7 @@ struct ReportXMLParser: Sendable {
       namespaceURI _: String?,
       qualifiedName _: String?
     ) {
+      openElementCount -= 1
       let content = characters.trimmingCharacters(in: .whitespacesAndNewlines)
       switch elementName {
         case reportElement:
